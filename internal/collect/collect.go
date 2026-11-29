@@ -717,6 +717,7 @@ func (k *collector) collectOrgs(ctx context.Context) error {
 				Organizations orgConn `json:"organizations"`
 			} `json:"enterprise"`
 		}
+		// Token mode only: App mode lists orgs in collectOrgsApp.
 		gqlErrs, err := k.c.GraphQL(withGraphQLKind(ctx, "orgs"), orgsQuery, map[string]any{"slug": k.enterprise, "after": after}, &data)
 		if err != nil {
 			return fmt.Errorf("collect: listing enterprise organizations: %w", err)
@@ -807,6 +808,8 @@ func settingQuery(field, value string) string {
 
 // settingOrgs returns the logins in one ownerInfo list, following pagination.
 func (k *collector) settingOrgs(ctx context.Context, field, value string) ([]string, error) {
+	// Token mode only: App mode hides the enterprise (entHidden), so
+	// collectSettings never gets here.
 	return settingOrgs(ctx, k.c, k.enterprise, field, value)
 }
 
@@ -952,6 +955,7 @@ func (k *collector) collectMembers(ctx context.Context) error {
 
 // collectLicenses reads the enterprise consumed licenses into members and owners.
 func (k *collector) collectLicenses(ctx context.Context, path string, members, owners map[string]map[string]bool) error {
+	// Token mode only: collectMembers never calls this in App mode.
 	return k.c.GetPages(ctx, path, func(page []byte) error {
 		var body struct {
 			Users []struct {

@@ -175,15 +175,57 @@ func (k *collector) resolveRefs(ctx context.Context) error {
 			usesInto[e.To] = append(usesInto[e.To], e)
 		}
 	}
+	if k.app == nil {
+		// One token reads every org: batches mix orgs.
+		if err := k.resolveRefBatches(ctx, k.c, order, 0, len(order), targets, usesInto); err != nil {
+			return err
+		}
+		k.progress(phaseRefs, len(order), len(order))
+		return nil
+	}
+	// App mode: the default client carries no token, so each org's refs go
+	// out in their own batches on that org's installation client. Refs into
+	// an org the App is not installed on keep the guess.
+	byOwner := map[string][]string{}
+	var owners []string
+	for _, key := range order {
+		owner, _, _ := strings.Cut(strings.TrimPrefix(targets[key].repoID, "repo:"), "/")
+		lo := strings.ToLower(owner)
+		if _, ok := byOwner[lo]; !ok {
+			owners = append(owners, owner)
+		}
+		byOwner[lo] = append(byOwner[lo], key)
+	}
+	done := 0
+	for _, owner := range owners {
+		keys := byOwner[strings.ToLower(owner)]
+		c, ok := k.app.client(owner)
+		if !ok {
+			for _, key := range keys {
+				k.refNotInstalled(targets[key], owner)
+			}
+		} else if err := k.resolveRefBatches(ctx, c, keys, done, len(order), targets, usesInto); err != nil {
+			return err
+		}
+		done += len(keys)
+	}
+	k.progress(phaseRefs, len(order), len(order))
+	return nil
+}
+
+// resolveRefBatches looks up order with c in batches of refBatchSize. done
+// and total place these lookups in the whole phase, for progress.
+func (k *collector) resolveRefBatches(ctx context.Context, c *Client, order []string, done, total int,
+	targets map[string]*refTarget, usesInto map[string][]*graph.Edge) error {
 	for start := 0; start < len(order); start += refBatchSize {
-		k.progress(phaseRefs, start, len(order))
+		k.progress(phaseRefs, done+start, total)
 		chunk := order[start:min(start+refBatchSize, len(order))]
 		ts := make([]*refTarget, len(chunk))
 		for i, key := range chunk {
 			ts[i] = targets[key]
 		}
 		var data map[string]*gqlRefAlias
-		gerrs, err := k.c.GraphQL(withGraphQLKind(withAliasPlan(ctx, refsPlan(ts)), "refs"), refBatchQuery(len(ts)), refBatchVars(ts), &data)
+		gerrs, err := c.GraphQL(withGraphQLKind(withAliasPlan(ctx, refsPlan(ts)), "refs"), refBatchQuery(len(ts)), refBatchVars(ts), &data)
 		if err != nil {
 			if ctx.Err() != nil {
 				return ctx.Err()
@@ -226,7 +268,6 @@ func (k *collector) resolveRefs(ctx context.Context) error {
 			}
 		}
 	}
-	k.progress(phaseRefs, len(order), len(order))
 	return nil
 }
 
@@ -241,6 +282,16 @@ func aliasError(errs GraphQLErrors, alias string) string {
 		}
 	}
 	return ""
+}
+
+// refNotInstalled keeps the name heuristic for t's actions in App mode when
+// the App is not installed on the org that hosts the ref.
+func (k *collector) refNotInstalled(t *refTarget, owner string) {
+	for _, id := range t.actions {
+		setAttr(k.nodes[id], graph.AttrRefKindSource, graph.RefKindSourceName, graph.Live)
+		k.cover(id, graph.AttrRefKind, "GitHub App not installed on "+owner+"; ref_kind is a guess from the name",
+			"install the App on "+owner+" with read-only permissions")
+	}
 }
 
 // refByName keeps the name heuristic for t's actions and says why.
@@ -335,7 +386,7 @@ func (k *collector) tagImmutability(ctx context.Context, repoID, tag string, tea
 		Immutable bool `json:"immutable"`
 	}
 	var relErr error
-	err := k.c.GetJSON(ctx, branchPath(owner, repo, "releases/tags", tag), &rel)
+	err := k.cl(owner).GetJSON(ctx, branchPath(owner, repo, "releases/tags", tag), &rel)
 	switch {
 	case err == nil && rel.Immutable:
 		return &refProtection{protected: "true", lockedBy: graph.RefImmutableRelease, labels: map[string]bool{}}, nil
@@ -368,12 +419,13 @@ func (k *collector) tagRuleset(ctx context.Context, owner, repoID, tag string, t
 	if reason, fix, skip := k.ghesGate(capRulesets); skip {
 		return &refProtection{protected: "unknown", reason: reason, fix: fix}, nil
 	}
+	c := k.cl(owner)
 	var listed []struct {
 		ID          int64  `json:"id"`
 		Target      string `json:"target"`
 		Enforcement string `json:"enforcement"`
 	}
-	err := k.c.GetPages(ctx, base+"?includes_parents=true&per_page=100", func(page []byte) error {
+	err := c.GetPages(ctx, base+"?includes_parents=true&per_page=100", func(page []byte) error {
 		var batch []struct {
 			ID          int64  `json:"id"`
 			Target      string `json:"target"`
@@ -404,7 +456,7 @@ func (k *collector) tagRuleset(ctx context.Context, owner, repoID, tag string, t
 			continue
 		}
 		rs := &apiTagRuleset{}
-		if err := k.c.GetJSON(ctx, base+"/"+strconv.FormatInt(l.ID, 10)+"?includes_parents=true", rs); err != nil {
+		if err := c.GetJSON(ctx, base+"/"+strconv.FormatInt(l.ID, 10)+"?includes_parents=true", rs); err != nil {
 			if ctx.Err() != nil {
 				return nil, ctx.Err()
 			}
