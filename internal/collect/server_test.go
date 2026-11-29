@@ -197,6 +197,8 @@ type fakeGitHub struct {
 	// body (incremental_test.go).
 	pushedAt map[string]string
 	gqlAll   []string
+	// gqlAt is the request number (requests) of each gqlAll entry.
+	gqlAt []int
 
 	// envs serves deployment environments (environments_test.go); nil
 	// answers every repo with no environments.
@@ -280,6 +282,7 @@ func (f *fakeGitHub) handle(w http.ResponseWriter, r *http.Request) {
 			r.Body = io.NopCloser(strings.NewReader(string(body)))
 			f.mu.Lock()
 			f.gqlAll = append(f.gqlAll, string(body))
+			f.gqlAt = append(f.gqlAt, f.requests)
 			f.mu.Unlock()
 		}
 		f.serve(w, r)

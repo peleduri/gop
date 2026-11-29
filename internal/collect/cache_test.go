@@ -204,6 +204,7 @@ func TestCacheTokenIsolation(t *testing.T) {
 }
 
 func TestCacheSkipsUncacheable(t *testing.T) {
+	var gqlSent, gqlConditional int
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case "/no-validator":
@@ -212,6 +213,10 @@ func TestCacheSkipsUncacheable(t *testing.T) {
 			w.Header().Set("ETag", `"e"`)
 			writeJSON(w, 404, map[string]string{"message": "Not Found"})
 		case "/graphql":
+			gqlSent++
+			if r.Header.Get("If-None-Match") != "" {
+				gqlConditional++
+			}
 			w.Header().Set("ETag", `"g"`)
 			writeJSON(w, 200, map[string]any{"data": map[string]any{}})
 		}
@@ -234,13 +239,24 @@ func TestCacheSkipsUncacheable(t *testing.T) {
 	if err := c.GetJSON(ctx, "/missing", nil); !IsNotFound(err) {
 		t.Fatalf("want 404, got %v", err)
 	}
-	if _, err := c.GraphQL(ctx, "query { viewer { login } }", nil, nil); err != nil {
-		t.Fatal(err)
-	}
 	ents, _ := os.ReadDir(dir)
 	if len(ents) != 0 {
 		t.Errorf("uncacheable responses were stored: %v", ents)
 	}
+	// A GraphQL answer is recorded for --resume only: outside a resumed run
+	// it is sent again, never as a conditional request.
+	for range 2 {
+		if _, err := c.GraphQL(ctx, "query { viewer { login } }", nil, nil); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if gqlSent != 2 || gqlConditional != 0 || rc.Stats().Resumed != 0 {
+		t.Errorf("GraphQL sent %d times (%d conditional), resumed %d; want 2, 0, 0", gqlSent, gqlConditional, rc.Stats().Resumed)
+	}
+	if ents, _ := os.ReadDir(dir); len(ents) != 1 {
+		t.Errorf("GraphQL answer recorded in %d directories, want 1", len(ents))
+	}
+	grepCache(t, dir, testToken)
 }
 
 // collectCached runs Collect against f with a cache in dir.
@@ -255,6 +271,7 @@ func (f *fakeGitHub) resetCounts() {
 	defer f.mu.Unlock()
 	f.hits, f.conditional, f.notModified, f.ok200 = map[string]int{}, map[string]int{}, map[string]int{}, map[string]bool{}
 	f.requests = 0
+	f.gqlAll, f.gqlAt = nil, nil
 }
 
 // normalized returns g as JSON with collected_at, org_collected_at and every

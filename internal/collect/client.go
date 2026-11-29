@@ -846,15 +846,41 @@ func (c *Client) GraphQL(ctx context.Context, query string, vars map[string]any,
 	if err != nil {
 		return nil, err
 	}
+	var env struct {
+		Data   json.RawMessage `json:"data"`
+		Errors GraphQLErrors   `json:"errors"`
+	}
+	decode := func() (GraphQLErrors, error) {
+		if out != nil && len(env.Data) > 0 && string(env.Data) != "null" {
+			if err := json.Unmarshal(env.Data, out); err != nil {
+				return env.Errors, fmt.Errorf("graphql: decoding data: %w", err)
+			}
+		}
+		return env.Errors, nil
+	}
+	key := ""
+	if c.gqlRecordable() {
+		var ent *cacheEntry
+		key, ent, err = c.gqlCacheLookup(ctx, u, payload)
+		if err != nil {
+			return nil, err
+		}
+		if ent != nil {
+			c.cache.count(func(s *CacheStats) { s.Resumed++ })
+			c.stats.count("graphql "+graphQLKind(ctx), func(e *EndpointStat) { e.Resumed++ })
+			c.observed.set(ent.FetchedAt)
+			if err := json.Unmarshal(ent.Body, &env); err != nil {
+				return nil, fmt.Errorf("graphql: decoding a resumed answer: %w", err)
+			}
+			return decode()
+		}
+	}
 	for attempt := 1; ; attempt++ {
 		r, err := c.do(ctx, http.MethodPost, u, payload)
 		if err != nil {
 			return nil, err
 		}
-		var env struct {
-			Data   json.RawMessage `json:"data"`
-			Errors GraphQLErrors   `json:"errors"`
-		}
+		env.Data, env.Errors = nil, nil
 		if err := json.Unmarshal(r.body, &env); err != nil {
 			return nil, fmt.Errorf("graphql: decoding response: %w", err)
 		}
@@ -880,12 +906,10 @@ func (c *Client) GraphQL(ctx context.Context, query string, vars map[string]any,
 		}
 		cost := c.noteGraphQLCost(env.Data)
 		c.stats.count("graphql "+graphQLKind(ctx), func(e *EndpointStat) { e.GraphQLPoints += cost })
-		if out != nil && len(env.Data) > 0 && string(env.Data) != "null" {
-			if err := json.Unmarshal(env.Data, out); err != nil {
-				return env.Errors, fmt.Errorf("graphql: decoding data: %w", err)
-			}
+		if key != "" && r.servedAt.IsZero() {
+			c.gqlCacheStore(key, u, r.body, env.Data, env.Errors)
 		}
-		return env.Errors, nil
+		return decode()
 	}
 }
 

@@ -1,6 +1,7 @@
 package collect
 
 import (
+	"context"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
@@ -21,6 +22,11 @@ import (
 // The response cache (Config.CacheDir) stores REST GET responses on disk so
 // a re-run can send conditional requests (If-None-Match / If-Modified-Since)
 // and an interrupted run can resume (Config.Resume). It is off by default.
+//
+// GraphQL answers are recorded too, for resume only: GitHub has no
+// conditional request for a POST, so an answer is reused without a request
+// only by a --resume run, and only when the interrupted run fetched it
+// (after that run started). A completed run never reuses them.
 //
 // The cache holds API responses: repository lists, workflow contents and
 // settings, the same sensitive data as graph.json. It never holds the token
@@ -68,7 +74,8 @@ type CacheStats struct {
 	Hits int
 	// Fetched were downloaded (no entry, or the entry changed).
 	Fetched int
-	// Resumed were served from entries of the interrupted run without a request.
+	// Resumed were served from entries of the interrupted run without a
+	// request: GET responses and recorded GraphQL answers.
 	Resumed int
 }
 
@@ -294,6 +301,59 @@ func (c *Client) withCache(rc *responseCache) *Client {
 	cp := *c
 	cp.cache = rc
 	return &cp
+}
+
+// gqlRecordable reports whether GraphQL answers are recorded for resume:
+// with a cache, never for the App JWT client, and not in incremental mode,
+// which replays batched GraphQL answers its own way (incremental.go).
+func (c *Client) gqlRecordable() bool {
+	return c.cache != nil && c.onlyPrefix == "" && c.replay == nil
+}
+
+// gqlCacheKey derives the key of a GraphQL answer from the endpoint, the
+// request body (the query text and its variables) and the token
+// fingerprint, like cacheKey.
+func gqlCacheKey(u *url.URL, payload []byte, tok string) string {
+	h := sha256.New()
+	_, _ = h.Write([]byte("POST " + u.String() + "\x00graphql\x00" + tokenFingerprint(tok) + "\x00"))
+	_, _ = h.Write(payload)
+	return hex.EncodeToString(h.Sum(nil))
+}
+
+// gqlCacheLookup returns the key of a GraphQL request and, in a resumed run,
+// the answer the interrupted run recorded for it (nil otherwise).
+func (c *Client) gqlCacheLookup(ctx context.Context, u *url.URL, payload []byte) (string, *cacheEntry, error) {
+	tok, err := c.authToken(ctx)
+	if err != nil {
+		return "", nil, fmt.Errorf("graphql: %w", err)
+	}
+	key := gqlCacheKey(u, payload, tok)
+	if c.cache.resumeSince.IsZero() {
+		return key, nil, nil
+	}
+	if e := c.cache.load(key); e != nil && c.cache.resumable(e) {
+		return key, e, nil
+	}
+	return key, nil, nil
+}
+
+// gqlCacheStore records a GraphQL answer for resume when it is stable: it
+// has data, and its only errors are NOT_FOUND or FORBIDDEN on a field (a
+// repository or list the token cannot read). Rate-limit, cost and timeout
+// errors are never recorded, so a resumed run asks again.
+func (c *Client) gqlCacheStore(key string, u *url.URL, body []byte, data json.RawMessage, errs GraphQLErrors) {
+	if len(data) == 0 || string(data) == "null" {
+		return
+	}
+	for _, e := range errs {
+		if len(e.Path) == 0 || (e.Type != "NOT_FOUND" && e.Type != "FORBIDDEN") {
+			return
+		}
+	}
+	e := &cacheEntry{URLRedacted: redactedPath(u), Status: http.StatusOK, Body: body, FetchedAt: c.now().UTC()}
+	if err := c.cache.store(key, e); err != nil && c.cache.warnOnce() {
+		c.logf("collect: cache: writing an entry failed, continuing without it: %v", err)
+	}
 }
 
 // cacheable reports whether a request may use the cache: GET only, never

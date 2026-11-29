@@ -17,6 +17,7 @@ import (
 	"github.com/peleduri/gop/internal/graph"
 	"github.com/peleduri/gop/internal/report"
 	"github.com/peleduri/gop/internal/schema"
+	"github.com/peleduri/gop/internal/testutil"
 )
 
 // wrapFake routes every request to f through mw first; when mw returns
@@ -382,4 +383,107 @@ func TestMergeIntoStoppedKeepsOtherOrgs(t *testing.T) {
 	if err := validateMerged(merged); err != nil {
 		t.Error(err)
 	}
+}
+
+// gqlBodies counts GraphQL request bodies.
+func gqlBodies(f *fakeGitHub) map[string]int {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	out := map[string]int{}
+	for _, b := range f.gqlAll {
+		out[b]++
+	}
+	return out
+}
+
+// A run stopped after half of the batched workflow reads, then resumed,
+// sends no GraphQL query the first run completed, and its graph equals an
+// uninterrupted run's. A run after a completed one sends every query again.
+func TestResumeSkipsRecordedGraphQL(t *testing.T) {
+	ref := newFakeGitHub(t)
+	ref.etags = true
+	want, err := Collect(context.Background(), Config{Enterprise: "acme", Client: ref.client(t)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var files []int // request numbers of the batched workflow reads
+	for i, b := range ref.gqlAll {
+		if strings.Contains(b, "object(expression:") {
+			files = append(files, ref.gqlAt[i])
+		}
+	}
+	if len(files) < 2 {
+		t.Fatalf("the fixture sends %d batched workflow reads, want at least 2", len(files))
+	}
+	refQueries := len(ref.gqlAll)
+
+	f := newFakeGitHub(t)
+	f.etags = true
+	dir := filepath.Join(t.TempDir(), "gop-cache")
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	f.cancelAfter, f.cancel = files[len(files)/2-1], cancel
+	if _, err := collectCachedBatch(t, ctx, f, dir, true, nil); err == nil {
+		t.Fatal("the interrupted run succeeded")
+	}
+	first := gqlBodies(f)
+	done := 0
+	for b := range first {
+		if strings.Contains(b, "object(expression:") {
+			done++
+		}
+	}
+	if done != len(files)/2 {
+		t.Fatalf("the interrupted run completed %d workflow batches, want %d", done, len(files)/2)
+	}
+
+	f.resetCounts()
+	f.mu.Lock()
+	f.cancelAfter = 0
+	f.mu.Unlock()
+	var st RequestStats
+	got, err := collectCachedBatch(t, context.Background(), f, dir, true, &st)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for b, n := range gqlBodies(f) {
+		if first[b] > 0 {
+			t.Errorf("the resumed run sent again (%d times) a query the first run completed: %.120s", n, b)
+		}
+	}
+	t.Logf("GraphQL queries: %d in a full run; %d completed before the stop; %d sent and %d resumed by the resumed run",
+		refQueries, len(first), len(f.gqlAll), st.Total.Resumed)
+	if fe, _ := endpointByName(st, "graphql files"); fe.Resumed != len(files)/2 {
+		t.Errorf("graphql files resumed %d, want %d", fe.Resumed, len(files)/2)
+	}
+	if st.Cache == nil || st.Cache.Resumed < len(first) {
+		t.Errorf("cache stats %+v, want at least the %d recorded GraphQL answers resumed", st.Cache, len(first))
+	}
+	if normalized(t, got) != normalized(t, want) {
+		t.Errorf("the resumed graph differs from an uninterrupted run's:\n%s",
+			testutil.UnifiedDiff(normalized(t, want), normalized(t, got)))
+	}
+
+	// The resumed run completed: the next run, resume or not, asks again.
+	for _, resume := range []bool{false, true} {
+		f.resetCounts()
+		if _, err := collectCachedBatch(t, context.Background(), f, dir, resume, nil); err != nil {
+			t.Fatal(err)
+		}
+		if n := len(gqlBodies(f)); n == 0 || len(f.gqlAll) != refQueries {
+			t.Errorf("resume=%v after a completed run: %d GraphQL queries sent, want all %d", resume, len(f.gqlAll), refQueries)
+		}
+	}
+	checkCacheModes(t, dir)
+	grepCache(t, dir, testToken)
+}
+
+// collectCachedBatch is collectCached with batched GraphQL reads on.
+func collectCachedBatch(t *testing.T, ctx context.Context, f *fakeGitHub, dir string, resume bool, st *RequestStats) (*graph.Graph, error) {
+	t.Helper()
+	cfg := Config{Enterprise: "acme", Client: f.client(t), CacheDir: dir, Resume: resume}
+	if st != nil {
+		cfg.Stats = func(s RequestStats) { *st = s }
+	}
+	return Collect(ctx, cfg)
 }
