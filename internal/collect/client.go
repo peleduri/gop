@@ -87,6 +87,9 @@ type Client struct {
 	// replays them in the sequential pass (parallel.go). Only GitHub App
 	// installation clients have one.
 	memo *responseMemo
+	// stats, when set, counts requests per endpoint family
+	// (endpointstats.go); copies share it.
+	stats *endpointStats
 }
 
 // RateState is the last rate-limit budget the client saw. A remaining count
@@ -161,11 +164,9 @@ func (c *Client) noteRateHeaders(h http.Header, graphql bool) {
 }
 
 // noteGraphQLCost counts one GraphQL query and the points it cost, from
-// its data's rateLimit { cost } when the query asked for it.
-func (c *Client) noteGraphQLCost(data json.RawMessage) {
-	if c.rate == nil {
-		return
-	}
+// its data's rateLimit { cost } when the query asked for it, and returns
+// the points.
+func (c *Client) noteGraphQLCost(data json.RawMessage) int {
 	cost := 1
 	var d struct {
 		RateLimit *struct {
@@ -175,10 +176,14 @@ func (c *Client) noteGraphQLCost(data json.RawMessage) {
 	if len(data) > 0 && json.Unmarshal(data, &d) == nil && d.RateLimit != nil && d.RateLimit.Cost != nil && *d.RateLimit.Cost > 0 {
 		cost = *d.RateLimit.Cost
 	}
+	if c.rate == nil {
+		return cost
+	}
 	c.rate.mu.Lock()
 	defer c.rate.mu.Unlock()
 	c.rate.s.GraphQLQueries++
 	c.rate.s.GraphQLPoints += cost
+	return cost
 }
 
 // noteGraphQLRate records a GraphQL rateLimit { remaining resetAt } result.
@@ -467,6 +472,7 @@ func (c *Client) doAccept(ctx context.Context, method string, u *url.URL, body [
 				key, ent = k, c.cache.load(k)
 				if ent != nil && c.cache.resumable(ent) {
 					c.cache.count(func(s *CacheStats) { s.Resumed++ })
+					c.stats.count(c.endpointFamily(ctx, method, u), func(e *EndpointStat) { e.Resumed++ })
 					c.observed.set(ent.FetchedAt)
 					r := ent.response()
 					r.servedAt = ent.FetchedAt
@@ -504,6 +510,7 @@ func (c *Client) doAccept(ctx context.Context, method string, u *url.URL, body [
 			if ctx.Err() != nil {
 				return nil, ctx.Err()
 			}
+			c.stats.countResponse(c.endpointFamily(ctx, method, u), attempt, 0)
 			// Transport errors (timeouts, resets) are retried. The URL carries no secret.
 			lastLimited = false
 			lastErr = fmt.Errorf("github api %s %s: transport error: %w", method, redactedPath(u), unwrapURLError(err))
@@ -518,10 +525,12 @@ func (c *Client) doAccept(ctx context.Context, method string, u *url.URL, body [
 		data, rerr := io.ReadAll(io.LimitReader(resp.Body, maxBodyBytes))
 		_ = resp.Body.Close()
 		if rerr != nil {
+			c.stats.countResponse(c.endpointFamily(ctx, method, u), attempt, 0)
 			lastLimited = false
 			lastErr = fmt.Errorf("github api %s %s: reading body: %w", method, redactedPath(u), rerr)
 			continue
 		}
+		c.stats.countResponse(c.endpointFamily(ctx, method, u), attempt, resp.StatusCode)
 		r := &response{status: resp.StatusCode, header: resp.Header, body: data}
 		c.noteRateHeaders(resp.Header, method == http.MethodPost && strings.HasSuffix(u.Path, "/graphql"))
 		c.observed.set(time.Time{})
@@ -856,9 +865,11 @@ func (c *Client) GraphQL(ctx context.Context, query string, vars map[string]any,
 			if err := c.sleep(ctx, wait); err != nil {
 				return nil, err
 			}
+			c.stats.count("graphql "+graphQLKind(ctx), func(e *EndpointStat) { e.Retries++ })
 			continue
 		}
-		c.noteGraphQLCost(env.Data)
+		cost := c.noteGraphQLCost(env.Data)
+		c.stats.count("graphql "+graphQLKind(ctx), func(e *EndpointStat) { e.GraphQLPoints += cost })
 		if out != nil && len(env.Data) > 0 && string(env.Data) != "null" {
 			if err := json.Unmarshal(env.Data, out); err != nil {
 				return env.Errors, fmt.Errorf("graphql: decoding data: %w", err)

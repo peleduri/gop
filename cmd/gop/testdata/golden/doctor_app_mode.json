@@ -90,7 +90,31 @@
     "rate_limit_waits": 0,
     "per_installation": true,
     "parallel": 4,
-    "max_org_requests": 25
+    "max_org_requests": 25,
+    "endpoints": [
+      {
+        "endpoint": "GET /repos/{owner}/{repo}/contents/{path}",
+        "requests": 27
+      },
+      {
+        "endpoint": "other",
+        "requests": 26
+      },
+      {
+        "endpoint": "GET /orgs/{org}/repos",
+        "requests": 2
+      },
+      {
+        "endpoint": "graphql protection",
+        "requests": 1,
+        "graphql_points": 3
+      },
+      {
+        "endpoint": "graphql collaborators",
+        "requests": 1,
+        "graphql_points": 1
+      }
+    ]
   },
   "not_visible": [
     "enterprise settings (ownerInfo: SSO, 2FA, default permission, repo creation, visibility, deletion and fork policies); per-org values come from GET /orgs/{org} where readable, SSO stays not_visible",

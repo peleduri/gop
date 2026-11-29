@@ -229,6 +229,7 @@ func (c *Client) memoDo(ctx context.Context, method string, u *url.URL, body []b
 	m := c.memo
 	key := memoKey(method, u, accept, body)
 	if e, ok := m.take(key); ok {
+		c.stats.count(c.endpointFamily(ctx, method, u), func(s *EndpointStat) { s.Replayed++ })
 		c.observed.set(e.servedAt)
 		return e.result(method, u)
 	}

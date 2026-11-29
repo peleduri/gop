@@ -73,6 +73,10 @@ type Config struct {
 	// Progress, when set, receives progress updates. When nil and Logf is
 	// set, a line is logged at most every 5 seconds.
 	Progress func(Progress)
+	// Stats, when set, receives the run's request accounting per endpoint
+	// family when Collect returns after it started sending requests,
+	// including a partial run or one that failed.
+	Stats func(RequestStats)
 
 	// CacheDir, when set, turns on the on-disk REST response cache
 	// (cache.go): cached GETs are revalidated with If-None-Match or
@@ -311,7 +315,19 @@ func Collect(ctx context.Context, cfg Config) (*graph.Graph, error) {
 	defer stop(nil)
 	budget := &requestBudget{max: cfg.MaxRequests, reserve: cfg.Reserve, stop: stop}
 	c = c.withBudget(budget)
+	stats := newEndpointStats()
+	c = c.withStats(stats)
 	var cache *responseCache
+	if cfg.Stats != nil {
+		defer func() {
+			s := stats.snapshot()
+			if cache != nil {
+				cs := cache.Stats()
+				s.Cache = &cs
+			}
+			cfg.Stats(s)
+		}()
+	}
 	if cfg.CacheDir != "" {
 		var err error
 		if cache, err = openCache(cfg.CacheDir); err != nil {
@@ -681,7 +697,7 @@ func (k *collector) collectOrgs(ctx context.Context) error {
 				Organizations orgConn `json:"organizations"`
 			} `json:"enterprise"`
 		}
-		gqlErrs, err := k.c.GraphQL(ctx, orgsQuery, map[string]any{"slug": k.enterprise, "after": after}, &data)
+		gqlErrs, err := k.c.GraphQL(withGraphQLKind(ctx, "orgs"), orgsQuery, map[string]any{"slug": k.enterprise, "after": after}, &data)
 		if err != nil {
 			return fmt.Errorf("collect: listing enterprise organizations: %w", err)
 		}
@@ -787,7 +803,7 @@ func settingOrgs(ctx context.Context, c *Client, enterprise, field, value string
 				} `json:"ownerInfo"`
 			} `json:"enterprise"`
 		}
-		gqlErrs, err := c.GraphQL(ctx, q, map[string]any{"slug": enterprise, "after": after}, &data)
+		gqlErrs, err := c.GraphQL(withGraphQLKind(ctx, "enterprise_settings"), q, map[string]any{"slug": enterprise, "after": after}, &data)
 		if err != nil {
 			return nil, err
 		}
@@ -1023,7 +1039,7 @@ func (k *collector) collectOwnerView(ctx context.Context, o *orgState) error {
 			} `json:"ipAllowListEntries"`
 		} `json:"organization"`
 	}
-	gqlErrs, err := k.cl(o.login).GraphQL(ctx, ownerViewQuery, map[string]any{"login": o.login}, &data)
+	gqlErrs, err := k.cl(o.login).GraphQL(withGraphQLKind(ctx, "owner_view"), ownerViewQuery, map[string]any{"login": o.login}, &data)
 	if err != nil && ctx.Err() != nil {
 		return ctx.Err()
 	}
@@ -1095,7 +1111,7 @@ func (k *collector) collectIPAllowDetails(ctx context.Context, o *orgState) erro
 				} `json:"ipAllowListEntries"`
 			} `json:"organization"`
 		}
-		gqlErrs, err := k.cl(o.login).GraphQL(ctx, ipAllowDetailsQuery, map[string]any{"login": o.login, "after": after}, &data)
+		gqlErrs, err := k.cl(o.login).GraphQL(withGraphQLKind(ctx, "ip_allow_list"), ipAllowDetailsQuery, map[string]any{"login": o.login, "after": after}, &data)
 		if err != nil && ctx.Err() != nil {
 			return ctx.Err()
 		}
