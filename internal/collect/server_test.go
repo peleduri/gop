@@ -999,6 +999,10 @@ func (f *fakeGitHub) graphql(w http.ResponseWriter, r *http.Request) {
 		f.teamQuery(w, q, req.Variables)
 		return
 	}
+	if strings.Contains(q, "...gopEnvironments") {
+		f.envQuery(w, q, req.Variables)
+		return
+	}
 	if strings.Contains(q, "...gopCollaborators") {
 		f.collabQuery(w, q, req.Variables)
 		return

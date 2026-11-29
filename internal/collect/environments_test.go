@@ -1,6 +1,7 @@
 package collect
 
 import (
+	"context"
 	"net/http"
 	"regexp"
 	"strings"
@@ -15,6 +16,14 @@ type fakeEnvs struct {
 	custom   map[string][]map[string]any // "o/r/env" -> custom deployment protection rules
 	branches map[string][]map[string]any // "o/r/env" -> deployment branch policies
 	forbid   map[string]bool             // "o/r" -> the list answers 403
+	// queries counts batched ...gopEnvironments queries; unsupported
+	// answers them with a query-level error; pageMax (default 10) is how
+	// many environments one alias returns before hasNextPage; ruleType
+	// replaces every GraphQL rule type (a type gop does not know).
+	queries     int
+	unsupported bool
+	pageMax     int
+	ruleType    string
 }
 
 var envPathRe = regexp.MustCompile(`^/repos/([^/]+)/([^/]+)/environments(?:/([^/]+)/(deployment_protection_rules|deployment-branch-policies))?$`)
@@ -131,17 +140,37 @@ func envFixture(f *fakeGitHub) {
 	}
 }
 
+// The gate tests run on both paths: batched GraphQL environment reads
+// (envbatch.go) and REST only.
 func TestEnvironmentConditions(t *testing.T) {
-	f := newFakeGitHub(t)
-	envFixture(f)
-	ix := collectFake(t, f)
+	for _, batch := range []bool{true, false} {
+		t.Run(map[bool]string{true: "graphql", false: "rest"}[batch], func(t *testing.T) {
+			f := newFakeGitHub(t)
+			envFixture(f)
+			testEnvironmentConditions(t, f, collectFakeBatch(t, f, batch))
+		})
+	}
+}
+
+// collectFakeBatch is collectFake with batched GraphQL reads on or off.
+func collectFakeBatch(t *testing.T, f *fakeGitHub, batch bool) *index {
+	t.Helper()
+	g, err := Collect(context.Background(), Config{Enterprise: "acme", Client: f.client(t), DisableGraphQLBatch: !batch})
+	if err != nil {
+		t.Fatalf("Collect: %v", err)
+	}
+	return newIndex(g)
+}
+
+func testEnvironmentConditions(t *testing.T, f *fakeGitHub, ix *index) {
+	t.Helper()
 	wf := "workflow:acme-app/billing/.github/workflows/deploy.yml"
 
 	oidc := ix.mustEdge(t, wf, "oidc:acme-app/billing", graph.ExecutesWith)
 	if got := oidc.Attrs[graph.AttrEnvGate]; got != graph.EnvGateReviewers {
 		t.Errorf("oidc env_gate = %q, want required_reviewers (attrs %v)", got, oidc.Attrs)
 	}
-	if got, want := oidc.Attrs[graph.AttrEnvProtection], "production:required_reviewers=2+prevent_self_review+wait_timer=30+branch_policy=protected+custom_rules=1"; got != want {
+	if got, want := oidc.Attrs[graph.AttrEnvProtection], "production:required_reviewers=2+prevent_self_review+wait_timer=30+branch_policy=protected+custom_rules=unknown"; got != want {
 		t.Errorf("oidc env_protection = %q, want %q", got, want)
 	}
 	if got := oidc.Attrs[graph.AttrEnvBranches]; got != "production=protected" {
@@ -205,6 +234,14 @@ func TestEnvironmentConditions(t *testing.T) {
 	}
 	if n := f.hitCount("/repos/acme-app/billing/environments/production/deployment-branch-policies?per_page=100"); n != 0 {
 		t.Errorf("read branch policies of a protected-branches environment %d times, want 0", n)
+	}
+	// Required reviewers already gate production: its custom rules are not
+	// read (custom_rules=unknown above), staging's are.
+	if n := f.hitCount("/repos/acme-app/billing/environments/production/deployment_protection_rules"); n != 0 {
+		t.Errorf("read custom rules of a reviewer-gated environment %d times, want 0", n)
+	}
+	if n := f.hitCount("/repos/acme-app/billing/environments/staging/deployment_protection_rules"); n != 1 {
+		t.Errorf("read custom rules of staging %d times, want 1", n)
 	}
 
 	// The engine: the OIDC hop is gated, the secret hop is not.

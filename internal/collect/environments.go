@@ -20,7 +20,8 @@ import (
 // environment gets its secrets and its OIDC token only after the
 // environment's protection rules pass, so the rules are read for every
 // environment an OIDC or secrets edge depends on and written onto that edge.
-// Read with GET /repos/{o}/{r}/environments,
+// Read with GET /repos/{o}/{r}/environments (or a batched GraphQL query,
+// envbatch.go), and, for environments without required reviewers,
 // .../environments/{name}/deployment_protection_rules and, for custom branch
 // policies, .../environments/{name}/deployment-branch-policies.
 
@@ -187,10 +188,15 @@ func (k *collector) collectEnvironments(ctx context.Context) error {
 		repos = append(repos, r)
 	}
 	sort.Strings(repos)
+	pre, err := k.prefetchEnvironments(ctx, repos)
+	if err != nil {
+		return err
+	}
 	read := map[string]*repoEnvs{}
 	for i, full := range repos {
 		k.progress(phaseEnvironments, i, len(repos))
-		re, err := k.readEnvironments(ctx, full, need[full])
+		listed, _ := pre[full].listed(need[full])
+		re, err := k.readEnvironments(ctx, full, need[full], listed)
 		if err != nil {
 			return err
 		}
@@ -206,26 +212,27 @@ func (k *collector) collectEnvironments(ctx context.Context) error {
 	return nil
 }
 
-// readEnvironments lists a repo's environments and reads the custom rules and
-// branch patterns of the ones in want. An error is returned only when the
-// context ends; any other failure is recorded in repoEnvs.err.
-func (k *collector) readEnvironments(ctx context.Context, full string, want map[string]bool) (*repoEnvs, error) {
+// readEnvironments lists a repo's environments (unless listed holds them,
+// from the batched GraphQL read) and reads the custom rules and branch
+// patterns of the ones in want that have no required reviewers. An error is
+// returned only when the context ends; any other failure is recorded in
+// repoEnvs.err.
+//
+// An environment with required reviewers already gates every job that uses
+// it, and custom rules and branch patterns do not change that, so they are
+// not read for it: its custom_rules and custom patterns are unknown, with no
+// coverage entry (nothing was refused).
+func (k *collector) readEnvironments(ctx context.Context, full string, want map[string]bool, listed map[string]*envRules) (*repoEnvs, error) {
 	owner, name, _ := strings.Cut(full, "/")
 	cl := k.cl(owner)
 	base := "/repos/" + url.PathEscape(owner) + "/" + url.PathEscape(name) + "/environments"
 	re := &repoEnvs{envs: map[string]*envRules{}}
-	err := cl.GetPages(ctx, base+"?per_page=100", func(page []byte) error {
-		var body struct {
-			Environments []apiEnvironment `json:"environments"`
-		}
-		if err := json.Unmarshal(page, &body); err != nil {
-			return fmt.Errorf("decoding environments: %w", err)
-		}
-		for _, ae := range body.Environments {
-			re.envs[strings.ToLower(ae.Name)] = envRulesOf(ae)
-		}
-		return nil
-	})
+	var err error
+	if listed != nil {
+		re.envs = listed
+	} else {
+		err = k.listEnvironments(ctx, cl, base, re)
+	}
 	if err != nil {
 		if ctx.Err() != nil {
 			return nil, ctx.Err()
@@ -245,59 +252,92 @@ func (k *collector) readEnvironments(ctx context.Context, full string, want map[
 		if r == nil {
 			continue
 		}
-		ep := base + "/" + url.PathEscape(env)
-		var cr struct {
-			Rules []struct {
-				Enabled bool `json:"enabled"`
-			} `json:"custom_deployment_protection_rules"`
-		}
-		if err := cl.GetJSON(ctx, ep+"/deployment_protection_rules", &cr); err != nil {
-			if ctx.Err() != nil {
-				return nil, ctx.Err()
-			}
+		if r.reviewers > 0 {
 			r.custom = -1
-			k.cover("repo:"+full, graph.FactEnvironments+":"+env, "could not read custom deployment protection rules: "+err.Error(),
-				k.fixFor(err, "read access to "+full))
-		} else {
-			for _, c := range cr.Rules {
-				if c.Enabled {
-					r.custom++
-				}
+			if r.branch == "custom" {
+				r.branchErr = "not read: required reviewers gate the environment"
 			}
-		}
-		if r.branch != "custom" {
 			continue
 		}
-		perr := cl.GetPages(ctx, ep+"/deployment-branch-policies?per_page=100", func(page []byte) error {
-			var bp struct {
-				Policies []struct {
-					Name string `json:"name"`
-					Type string `json:"type"`
-				} `json:"branch_policies"`
-			}
-			if err := json.Unmarshal(page, &bp); err != nil {
-				return fmt.Errorf("decoding deployment branch policies: %w", err)
-			}
-			for _, p := range bp.Policies {
-				if p.Type == "tag" {
-					r.patterns = append(r.patterns, "tag:"+p.Name)
-				} else {
-					r.patterns = append(r.patterns, p.Name)
-				}
-			}
-			return nil
-		})
-		if perr != nil {
-			if ctx.Err() != nil {
-				return nil, ctx.Err()
-			}
-			r.patterns, r.branchErr = nil, perr.Error()
-			k.cover("repo:"+full, graph.FactEnvironments+":"+env, "could not read deployment branch policies: "+perr.Error(),
-				k.fixFor(perr, "read access to "+full))
+		if err := k.readEnvRules(ctx, cl, full, base, env, r); err != nil {
+			return nil, err
 		}
-		sort.Strings(r.patterns)
 	}
 	return re, nil
+}
+
+// listEnvironments reads GET /repos/{o}/{r}/environments into re.envs.
+func (k *collector) listEnvironments(ctx context.Context, cl *Client, base string, re *repoEnvs) error {
+	return cl.GetPages(ctx, base+"?per_page=100", func(page []byte) error {
+		var body struct {
+			Environments []apiEnvironment `json:"environments"`
+		}
+		if err := json.Unmarshal(page, &body); err != nil {
+			return fmt.Errorf("decoding environments: %w", err)
+		}
+		for _, ae := range body.Environments {
+			re.envs[strings.ToLower(ae.Name)] = envRulesOf(ae)
+		}
+		return nil
+	})
+}
+
+// readEnvRules reads one environment's custom deployment protection rules
+// and, for custom branch policies, its branch and tag patterns. A failure
+// is coverage only; the error returned is the context's.
+func (k *collector) readEnvRules(ctx context.Context, cl *Client, full, base, env string, r *envRules) error {
+	ep := base + "/" + url.PathEscape(env)
+	var cr struct {
+		Rules []struct {
+			Enabled bool `json:"enabled"`
+		} `json:"custom_deployment_protection_rules"`
+	}
+	if err := cl.GetJSON(ctx, ep+"/deployment_protection_rules", &cr); err != nil {
+		if ctx.Err() != nil {
+			return ctx.Err()
+		}
+		r.custom = -1
+		k.cover("repo:"+full, graph.FactEnvironments+":"+env, "could not read custom deployment protection rules: "+err.Error(),
+			k.fixFor(err, "read access to "+full))
+	} else {
+		for _, c := range cr.Rules {
+			if c.Enabled {
+				r.custom++
+			}
+		}
+	}
+	if r.branch != "custom" {
+		return nil
+	}
+	perr := cl.GetPages(ctx, ep+"/deployment-branch-policies?per_page=100", func(page []byte) error {
+		var bp struct {
+			Policies []struct {
+				Name string `json:"name"`
+				Type string `json:"type"`
+			} `json:"branch_policies"`
+		}
+		if err := json.Unmarshal(page, &bp); err != nil {
+			return fmt.Errorf("decoding deployment branch policies: %w", err)
+		}
+		for _, p := range bp.Policies {
+			if p.Type == "tag" {
+				r.patterns = append(r.patterns, "tag:"+p.Name)
+			} else {
+				r.patterns = append(r.patterns, p.Name)
+			}
+		}
+		return nil
+	})
+	if perr != nil {
+		if ctx.Err() != nil {
+			return ctx.Err()
+		}
+		r.patterns, r.branchErr = nil, perr.Error()
+		k.cover("repo:"+full, graph.FactEnvironments+":"+env, "could not read deployment branch policies: "+perr.Error(),
+			k.fixFor(perr, "read access to "+full))
+	}
+	sort.Strings(r.patterns)
+	return nil
 }
 
 func envRulesOf(ae apiEnvironment) *envRules {

@@ -21,7 +21,8 @@ const (
 	// rules required_reviewers=N (reviewer entries), prevent_self_review,
 	// wait_timer=N (minutes), branch_policy=protected|custom and
 	// custom_rules=N (enabled custom deployment protection rules, or
-	// unknown); <env>:none for an environment with no rule, <env>:absent for
+	// unknown: unreadable, or not read for an environment with required
+	// reviewers); <env>:none for an environment with no rule, <env>:absent for
 	// one the repo does not have (GitHub creates it with no rules on the
 	// first run) and <env>:unknown when gop could not read it.
 	AttrEnvProtection = "env_protection"
