@@ -202,6 +202,15 @@ type responseMemo struct {
 	// recorded, replayed and missed count responses stored by workers,
 	// served to the sequential pass, and fetched by it from GitHub.
 	recorded, replayed, missed int
+	// size is the bytes the entries hold now (bodies, messages and keys),
+	// held the entries now held, and peak and peakHeld their highest values.
+	size, peak     int64
+	held, peakHeld int
+}
+
+// entrySize is what an entry holds in memory, roughly.
+func entrySize(key string, e memoEntry) int64 {
+	return int64(len(key) + len(e.body) + len(e.message))
 }
 
 type memoEntry struct {
@@ -252,6 +261,8 @@ func (m *responseMemo) take(key string) (memoEntry, bool) {
 		m.missed++
 		return memoEntry{}, false
 	}
+	m.size -= entrySize(key, es[0])
+	m.held--
 	if len(es) == 1 {
 		delete(m.entries, key)
 	} else {
@@ -285,6 +296,18 @@ func (m *responseMemo) record(key string, r *response, err error) {
 	}
 	m.entries[key] = append(m.entries[key], e)
 	m.recorded++
+	m.size += entrySize(key, e)
+	m.held++
+	if m.size > m.peak {
+		m.peak, m.peakHeld = m.size, m.held
+	}
+}
+
+// peakSize returns the most bytes and the entries the memo held at once.
+func (m *responseMemo) peakSize() (int64, int) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return m.peak, m.peakHeld
 }
 
 // result rebuilds what doAccept returned for the recorded request.
@@ -311,6 +334,7 @@ func (m *responseMemo) drop() (recorded, replayed, missed int) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	m.entries = map[string][]memoEntry{}
+	m.size, m.held = 0, 0
 	return m.recorded, m.replayed, m.missed
 }
 
@@ -443,12 +467,18 @@ func (k *collector) endPrefetch() {
 	if k.app == nil || !k.app.memo {
 		return
 	}
-	var rec, rep, miss int
+	var rec, rep, miss, held int
+	var peak int64
 	for _, m := range k.app.memos() {
+		// Workers only record and the sequential pass only takes, so every
+		// memo peaks when the prefetch ends: the peaks add up.
+		p, h := m.peakSize()
+		peak, held = peak+p, held+h
 		a, b, c := m.drop()
 		rec, rep, miss = rec+a, rep+b, miss+c
 	}
-	k.logf("collect: GitHub App mode: workers fetched %d responses; the sequential pass replayed %d and fetched %d more", rec, rep, miss)
+	k.logf("collect: GitHub App mode: workers fetched %d responses; the sequential pass replayed %d and fetched %d more; memo peak %.1f MB in %d responses",
+		rec, rep, miss, float64(peak)/1e6, held)
 }
 
 // prefetchCounters is embedded in collector for the prefetch progress.

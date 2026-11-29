@@ -236,6 +236,10 @@ func TestResponseMemo(t *testing.T) {
 	if _, hit := m.take(ok); hit {
 		t.Fatal("take answered while recording")
 	}
+	peak, held := m.peakSize()
+	if held != 2 || peak != entrySize(ok, m.entries[ok][0])+entrySize(notFound, m.entries[notFound][0]) {
+		t.Errorf("peak %d bytes in %d entries after recording two", peak, held)
+	}
 	m.startReplay()
 	m.record(gaveUp, &response{status: 200}, nil) // ignored in replay
 	e, hit := m.take(ok)
@@ -260,6 +264,9 @@ func TestResponseMemo(t *testing.T) {
 		if _, hit := m.take(k); hit {
 			t.Error("a rate-limited or failed answer was replayed")
 		}
+	}
+	if p, h := m.peakSize(); p != peak || h != held || m.size != 0 || m.held != 0 {
+		t.Errorf("after replay: peak %d in %d, now %d in %d; want the peak kept and nothing held", p, h, m.size, m.held)
 	}
 	if rec, rep, miss := m.drop(); rec != 2 || rep != 2 || miss != 3 {
 		t.Errorf("counts recorded %d replayed %d missed %d", rec, rep, miss)

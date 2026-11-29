@@ -154,7 +154,11 @@ How it stays correct:
   sequential pass sends the few requests the workers could not predict. An
   App-mode run therefore sends somewhat more requests than a sequential one,
   spread over the installations' budgets. Memory holds the compressed
-  responses until the graph is built.
+  responses until the graph is built; they are small next to the graph
+  itself (on a synthetic 15,000-repository App fake, about 10 MB of a
+  186 MB peak heap, and the peak heap at `--parallel 8` is the same as at
+  `--parallel 1`). The end-of-prefetch log line reports the memo's peak
+  size.
 
 ### Alternative: mint the token yourself with `actions/create-github-app-token`
 
