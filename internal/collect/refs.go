@@ -176,6 +176,7 @@ func (k *collector) resolveRefs(ctx context.Context) error {
 		}
 	}
 	for start := 0; start < len(order); start += refBatchSize {
+		k.progress(phaseRefs, start, len(order))
 		chunk := order[start:min(start+refBatchSize, len(order))]
 		ts := make([]*refTarget, len(chunk))
 		for i, key := range chunk {
@@ -225,6 +226,7 @@ func (k *collector) resolveRefs(ctx context.Context) error {
 			}
 		}
 	}
+	k.progress(phaseRefs, len(order), len(order))
 	return nil
 }
 
@@ -281,11 +283,15 @@ func (k *collector) collectTagImmutability(ctx context.Context) error {
 	ids, resolves := k.refActions()
 	cache := map[string]*refProtection{}
 	teamIDs := map[string]map[int64]string{}
+	var tags []string
 	for _, id := range ids {
-		an := k.nodes[id]
-		if an.Attrs[graph.AttrRefKind] != "tag" || an.Attrs[graph.AttrRefKindSource] != graph.RefKindSourceAPI {
-			continue
+		if an := k.nodes[id]; an.Attrs[graph.AttrRefKind] == "tag" && an.Attrs[graph.AttrRefKindSource] == graph.RefKindSourceAPI {
+			tags = append(tags, id)
 		}
+	}
+	for i, id := range tags {
+		k.progress(phaseTags, i, len(tags))
+		an := k.nodes[id]
 		repoID, tag := resolves[id], an.Attrs["ref"]
 		key := strings.ToLower(repoID) + "@" + tag
 		rp, ok := cache[key]
@@ -300,6 +306,9 @@ func (k *collector) collectTagImmutability(ctx context.Context) error {
 			}
 		}
 		k.applyImmutability(an, repoID, tag, rp)
+	}
+	if len(tags) > 0 {
+		k.progress(phaseTags, len(tags), len(tags))
 	}
 	return nil
 }

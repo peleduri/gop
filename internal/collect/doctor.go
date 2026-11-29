@@ -916,17 +916,11 @@ func (d *doctor) estimate() {
 		d.estimateApp(e, orgReqs)
 		return
 	}
-	minutes := float64(e.Requests) * estLatencyMillis / 1000 / 60
-	if b := r.REST; b != nil && e.RESTRequests > b.Remaining && b.Limit > 0 {
-		short := e.RESTRequests - b.Remaining
-		e.RateLimitWaits = int(math.Ceil(float64(short) / float64(b.Limit)))
-		wait := b.reset.Sub(d.now)
-		if wait < 0 {
-			wait = 0
-		}
-		minutes += wait.Minutes() + float64(e.RateLimitWaits-1)*60
+	remaining, limit, resetIn := -1, 0, time.Duration(0)
+	if b := r.REST; b != nil {
+		remaining, limit, resetIn = b.Remaining, b.Limit, b.reset.Sub(d.now)
 	}
-	e.Minutes = max(int(math.Ceil(minutes)), 1)
+	e.Minutes, e.RateLimitWaits = tokenModeMinutes(e.Requests, e.RESTRequests, remaining, limit, resetIn)
 	r.Estimate = e
 	gql, gqlShort := "", false
 	if g := r.GraphQL; g != nil && e.GraphQLQueries > 0 {

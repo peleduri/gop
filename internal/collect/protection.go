@@ -141,7 +141,8 @@ func (k *collector) collectRefProtection(ctx context.Context) error {
 	sort.Strings(ids)
 	cache := map[string]*refProtection{}
 	teamIDs := map[string]map[int64]string{} // lower org -> team id -> slug
-	for _, id := range ids {
+	for i, id := range ids {
+		k.progress(phaseRefProtection, i, len(ids))
 		an := k.nodes[id]
 		repoID := resolves[id]
 		branch := an.Attrs["ref"]
@@ -162,6 +163,9 @@ func (k *collector) collectRefProtection(ctx context.Context) error {
 			}
 		}
 		k.applyProtection(an, repoID, branch, rp)
+	}
+	if len(ids) > 0 {
+		k.progress(phaseRefProtection, len(ids), len(ids))
 	}
 	return nil
 }

@@ -122,7 +122,7 @@ func (c *Client) waitPaused(ctx context.Context) error {
 	if d <= 0 {
 		return nil
 	}
-	return c.sleep(ctx, d)
+	return c.waitFor(ctx, d, "the installation's rate limit to clear")
 }
 
 // InstallationBudget is the last rate-limit budget seen for one GitHub App

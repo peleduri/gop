@@ -35,6 +35,7 @@ var runPhases = []string{
 // enter records that run started phase, for the coverage of a stopped run.
 func (k *collector) enter(phase string) {
 	k.phase, k.phaseOrg = phase, 0
+	k.eta.enter(phase)
 }
 
 // orderOrgs sorts the orgs to collect so a budgeted or interrupted run

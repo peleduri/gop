@@ -235,13 +235,17 @@ func newRateFake(t *testing.T, f *fakeGitHub, start int, noReset bool) (*rateFak
 		return false
 	})
 	c := f.client(t)
+	var slept time.Duration
 	c.sleep = func(ctx context.Context, d time.Duration) error {
-		if d > 20*time.Minute { // the reserve wait, not a retry backoff
-			rf.mu.Lock()
+		// The reserve wait comes in heartbeat steps of at most a minute;
+		// retry backoffs are seconds.
+		rf.mu.Lock()
+		if slept += d; slept > 20*time.Minute {
 			rf.remaining = map[bool]int{false: rf.start, true: rf.start}
 			rf.resets++
-			rf.mu.Unlock()
+			slept = 0
 		}
+		rf.mu.Unlock()
 		return ctx.Err()
 	}
 	return rf, c

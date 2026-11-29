@@ -10,6 +10,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"text/tabwriter"
 )
 
@@ -68,6 +69,16 @@ type RequestStats struct {
 type endpointStats struct {
 	mu sync.Mutex
 	m  map[string]*EndpointStat
+	// sent is the total of every family's Sent, readable without mu.
+	sent atomic.Int64
+}
+
+// sentTotal returns the requests sent so far.
+func (s *endpointStats) sentTotal() int {
+	if s == nil {
+		return 0
+	}
+	return int(s.sent.Load())
 }
 
 func newEndpointStats() *endpointStats { return &endpointStats{m: map[string]*EndpointStat{}} }
@@ -142,6 +153,10 @@ func (s *endpointStats) snapshot() RequestStats {
 // countResponse counts one HTTP attempt and its answer: status 0 is a
 // transport error.
 func (s *endpointStats) countResponse(family string, attempt, status int) {
+	if s == nil {
+		return
+	}
+	s.sent.Add(1)
 	s.count(family, func(e *EndpointStat) {
 		e.Sent++
 		if attempt > 1 {

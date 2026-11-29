@@ -7,6 +7,21 @@ flags may change in minor releases.
 
 ## [Unreleased]
 ### Added
+- `gop collect` progress covers every phase of the run: each progress line
+  says the phase position (`phase 5/16 workflows 1200/3000 repos`), the
+  nine phases that were silent (actions access, refs, tag immutability,
+  indirect files, bot scripts, Actions approvals, policy files, ref
+  protection, environments) report done and total, and the repos phase
+  reports the repositories of the org being read. Each line carries an ETA
+  from the requests left (per-phase units times the requests per unit seen
+  so far) at the run's request rate, plus the rate-limit resets the budget
+  minus `--reserve` runs out before. While it waits for a rate limit the run
+  logs a heartbeat line at least every minute with the time left, the
+  position and the ETA. In token mode, once the orgs are listed it logs the
+  `gop doctor` estimate and, above the doctor threshold, recommends GitHub
+  App mode with its expected time, without stopping. `collect.Progress`
+  gains `PhaseIndex`, `PhaseCount`, `SubDone`, `SubTotal` and `ETA`; the
+  enterprise org list also asks for each org's repository count.
 - `gop collect` ends with a per-endpoint request table: the 15 endpoint
   families with the most requests (path templates and GraphQL query kinds),
   with requests sent, 2xx, 304, reused (resumed or replayed), errors, retries

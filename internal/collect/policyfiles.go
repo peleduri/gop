@@ -41,11 +41,25 @@ func (k *collector) applyPolicyObjs(repo *graph.Node, objs []*gqlObject) {
 // (REST mode, a failed batch) are read over REST. Both modes give the same
 // graph.
 func (k *collector) collectPolicyFiles(ctx context.Context) error {
+	total := 0
+	for _, o := range k.orgs {
+		for _, repo := range o.repos {
+			if repo.Attrs[graph.AttrArchived] != "true" && graph.ReviewBypassed(*repo) {
+				total++
+			}
+		}
+	}
+	if total == 0 {
+		return nil
+	}
+	done := 0
 	for _, o := range k.orgs {
 		for _, repo := range o.repos {
 			if repo.Attrs[graph.AttrArchived] == "true" || !graph.ReviewBypassed(*repo) {
 				continue
 			}
+			k.progress(phasePolicyFiles, done, total)
+			done++
 			found, ok := k.policy[repo.ID]
 			if !ok {
 				var unknown string
@@ -65,6 +79,7 @@ func (k *collector) collectPolicyFiles(ctx context.Context) error {
 			k.setPolicy(repo, found)
 		}
 	}
+	k.progress(phasePolicyFiles, total, total)
 	return nil
 }
 

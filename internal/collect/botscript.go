@@ -346,7 +346,8 @@ func (k *collector) followBotScripts(ctx context.Context) error {
 		return nil
 	}
 	cache := map[string]*scriptFacts{} // owner/repo/path -> facts, nil when unreadable
-	for _, t := range k.botScriptWFs {
+	for i, t := range k.botScriptWFs {
+		k.progress(phaseBotScripts, i, len(k.botScriptWFs))
 		facts := map[string]*scriptFacts{}
 		for _, p := range t.scripts {
 			key := t.owner + "/" + t.repo + "/" + p
@@ -375,6 +376,7 @@ func (k *collector) followBotScripts(ctx context.Context) error {
 		bf := parseBotFacts(t.data, t.triggers, facts)
 		k.addBotFacts(t.wn, bf)
 	}
+	k.progress(phaseBotScripts, len(k.botScriptWFs), len(k.botScriptWFs))
 	return nil
 }
 
