@@ -62,7 +62,7 @@ var pageTmpl = template.Must(template.New("report").Funcs(template.FuncMap{"icon
 {{if or .AgentAll .AgentPaths}}<div class="rg"><a class="rg-t" href="#{{if .AgentAll}}ai-agents{{else}}agent-paths{{end}}">Agent paths</a><ul>{{if .AgentAll}}<li><a href="#ai-agents">AI agents in CI</a></li>{{end}}{{if .AgentPaths}}<li><a href="#agent-paths">Step through a path</a></li>{{end}}</ul></div>
 {{end}}{{if .BotMerge}}<div class="rg"><a class="rg-t" href="#ai-self-merge">Non-human actors</a><ul><li><a href="#ai-self-merge">AI self-merge</a></li></ul></div>
 {{end}}<div class="rg"><a class="rg-t" href="#{{if .Pinned}}pinned{{else}}top-paths{{end}}">Supply chain</a><ul>{{if .Pinned}}<li><a href="#pinned">Pinned, still reachable</a></li>{{end}}<li><a href="#top-paths">Top paths</a></li></ul></div>
-{{if or .Orgs .RepoHardening .Ownership}}<div class="rg"><a class="rg-t" href="#{{if .Orgs}}org-settings{{else if .RepoHardening}}repo-hardening{{else}}org-ownership{{end}}">Org settings</a><ul>{{if .Orgs}}<li><a href="#org-settings">Settings per org</a></li>{{end}}{{if .RepoHardening}}<li><a href="#repo-hardening">Repo hardening</a></li>{{end}}{{if .Ownership}}<li><a href="#org-ownership">Org ownership</a></li>{{end}}</ul></div>
+{{if or .Orgs .AppReach .RepoHardening .Ownership}}<div class="rg"><a class="rg-t" href="#{{if .Orgs}}org-settings{{else if .AppReach}}app-reach{{else if .RepoHardening}}repo-hardening{{else}}org-ownership{{end}}">Org settings</a><ul>{{if .Orgs}}<li><a href="#org-settings">Settings per org</a></li>{{end}}{{if .AppReach}}<li><a href="#app-reach">App reach</a></li>{{end}}{{if .RepoHardening}}<li><a href="#repo-hardening">Repo hardening</a></li>{{end}}{{if .Ownership}}<li><a href="#org-ownership">Org ownership</a></li>{{end}}</ul></div>
 {{end}}<div class="rg"><a class="rg-t" href="#coverage">Coverage</a><ul><li><a href="#coverage">Not visible</a></li></ul></div>
 <div class="rg"><a class="rg-t" href="#gop-explore-h">Explore</a></div>
 </div></nav>
@@ -276,7 +276,16 @@ var pageTmpl = template.Must(template.New("report").Funcs(template.FuncMap{"icon
 <ul class="card whys">{{range .OrgWhy}}<li id="{{.Anchor}}"><code>{{.Org}}</code><ul>{{range .Items}}<li><strong>{{.Settings}}</strong>: {{.Reason}}{{if .Fix}}. Access that fixes it: {{.Fix}}{{end}}</li>{{end}}</ul></li>
 {{end}}</ul>{{end}}
 </section>{{end}}
-{{if .RepoHardening}}<section aria-labelledby="repo-hardening">
+{{if .AppReach}}<section aria-labelledby="app-reach">
+<h2 id="app-reach">App reach</h2>
+<p class="lede">{{.AppReachLine}}</p>
+<div class="card flush scroll"><table class="grid">
+<caption class="vh">GitHub Apps per org that can read or write all code, by owner; an org whose Apps gop could not list reads unknown</caption>
+<thead><tr><th scope="col">Org</th><th scope="col">Apps that can read all code</th><th scope="col">Of them can write</th><th scope="col">Apps on selected repos</th><th scope="col">Suspended</th><th scope="col">Apps reading all code</th></tr></thead>
+<tbody>{{range .AppReach}}<tr><th scope="row"><code>{{.Org}}</code></th>{{if .Visible}}<td{{if .Personal}} class="g-weak"{{end}}>{{if .Personal}}<span aria-hidden="true">!</span> {{end}}{{.ReadAll}}</td><td>{{.WriteAll}}</td><td>{{.Selected}}</td><td class="n">{{.Suspended}}</td><td>{{.Apps}}</td>{{else}}<td class="g-unk" colspan="5"><a class="badge nv" href="#coverage"><span aria-hidden="true">?</span> unknown</a> installed Apps not visible to this token</td>{{end}}</tr>
+{{end}}</tbody></table></div>
+</section>
+{{end}}{{if .RepoHardening}}<section aria-labelledby="repo-hardening">
 <h2 id="repo-hardening">Repo hardening</h2>
 <p class="lede">Context, not part of the score: default-branch protection, CODEOWNERS and secret scanning never change evidence, counts or scores. Each cell is repos where the fact holds / repos with the fact; repos gop could not read are counted as unknown, never as off.</p>
 <p class="lede keys"><span class="g g-good"><span aria-hidden="true">✓</span> every repo</span> <span class="g g-weak"><span aria-hidden="true">!</span> some repos lack it</span> <span class="g g-unk"><span aria-hidden="true">?</span> some repos unknown</span></p>

@@ -346,6 +346,19 @@ A SHA pin blocks a path only when everything the pinned action runs is pinned to
 - **acme-legacy**
   - IP allow list: not visible: token is not an org owner. Access that fixes it: org owner on acme-legacy (SSO enforced: join through the identity provider first)
 
+## App reach
+
+GitHub Apps installed on all repositories with contents access can read every repository of 1 org, including repositories moved in later. 1 org's installed Apps could not be listed (unknown, not none). Context, not part of the score.
+
+| Org | Apps that can read all code | Of them can write | Apps on selected repos | Suspended | Apps reading all code |
+|---|---|---|---|---:|---|
+| acme-actions | 0 | 0 | 0 | 0 |  |
+| acme-app | 1 (1 in-house) | 1 (1 in-house) | 0 | 0 | acme-ai-reviewer (in-house, write) |
+| acme-legacy | _unknown_ | _unknown_ | _unknown_ | | |
+| acme-secure | 0 | 0 | 0 | 0 |  |
+
+`gop who --read --apps --target repo:OWNER/NAME` lists the Apps that can read one repo.
+
 ## Repo hardening
 
 Context only: these facts never change evidence, counts or scores. Each cell is repos where it holds / repos with the fact; unknown (not visible to the token) is counted separately, never as off.

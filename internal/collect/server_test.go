@@ -111,6 +111,13 @@ type fakeGitHub struct {
 	propsDenied map[string]bool
 	// propsPageMax, when set, caps the repos one properties page returns.
 	propsPageMax int
+	// appOwners plants GET /apps/{slug} owners (login, type); a slug not
+	// listed answers 404. installRepos plants GET
+	// /user/installations/{id}/repositories (full names); an ID not listed
+	// answers 403, as GitHub does for a token that is not a GitHub App user
+	// access token.
+	appOwners    map[string][2]string
+	installRepos map[int64][]string
 	// secAnalysis overrides the listing's security_and_analysis per
 	// "owner/repo" (nil value: omitted, as for a token without admin).
 	secAnalysis map[string]any
@@ -244,7 +251,8 @@ func newFakeGitHub(t *testing.T) *fakeGitHub {
 			"acme-app": {{"id": 501, "app_id": 9001, "app_slug": "acme-ai-reviewer", "repository_selection": "all",
 				"permissions": map[string]any{"contents": "write", "workflows": "write", "pull_requests": "write", "metadata": "read"}}},
 		}, secAnalysis: map[string]any{}, objectErrors: map[string]string{}, truncated: map[string]bool{},
-		conditional: map[string]int{}, notModified: map[string]int{}, ok200: map[string]bool{}}
+		conditional: map[string]int{}, notModified: map[string]int{}, ok200: map[string]bool{},
+		appOwners: map[string][2]string{"acme-ai-reviewer": {"acme-app", "Organization"}}, installRepos: map[int64][]string{}}
 	if err := json.Unmarshal(raw, &f.fx); err != nil {
 		t.Fatal(err)
 	}
@@ -427,6 +435,29 @@ func (f *fakeGitHub) serve(w http.ResponseWriter, r *http.Request) {
 		f.propertyValues(w, r, strings.TrimSuffix(strings.TrimPrefix(p, "/orgs/"), "/properties/values"))
 	case strings.HasPrefix(p, "/orgs/") && strings.HasSuffix(p, "/installations"):
 		f.orgInstalls(w, strings.TrimSuffix(strings.TrimPrefix(p, "/orgs/"), "/installations"))
+	case strings.HasPrefix(p, "/apps/"):
+		f.mu.Lock()
+		ow, ok := f.appOwners[strings.TrimPrefix(p, "/apps/")]
+		f.mu.Unlock()
+		if !ok {
+			notFoundOrForbidden(w, 404)
+			return
+		}
+		writeJSON(w, 200, map[string]any{"slug": strings.TrimPrefix(p, "/apps/"), "owner": map[string]any{"login": ow[0], "type": ow[1]}})
+	case strings.HasPrefix(p, "/user/installations/") && strings.HasSuffix(p, "/repositories"):
+		id, _ := strconv.ParseInt(strings.TrimSuffix(strings.TrimPrefix(p, "/user/installations/"), "/repositories"), 10, 64)
+		f.mu.Lock()
+		names, ok := f.installRepos[id]
+		f.mu.Unlock()
+		if !ok {
+			writeJSON(w, 403, map[string]string{"message": "You must authenticate with an access token authorized to a GitHub App in order to list installations"})
+			return
+		}
+		repos := []map[string]any{}
+		for _, n := range names {
+			repos = append(repos, map[string]any{"full_name": n})
+		}
+		writeJSON(w, 200, map[string]any{"total_count": len(repos), "repositories": repos})
 	case strings.HasPrefix(p, "/orgs/") && strings.HasSuffix(p, "/outside_collaborators"):
 		f.outside(w, r, strings.TrimSuffix(strings.TrimPrefix(p, "/orgs/"), "/outside_collaborators"))
 	case strings.HasPrefix(p, "/orgs/") && strings.HasSuffix(p, "/custom-repository-roles"):

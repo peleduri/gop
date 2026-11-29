@@ -436,3 +436,20 @@ func TestReportFindingsPrevious(t *testing.T) {
 		t.Errorf("missing --previous: %+v", r)
 	}
 }
+
+// TestWhoRead: gop who --read lists who can read a repo's code, --apps only
+// the GitHub Apps; --apps without --read is a usage error.
+func TestWhoRead(t *testing.T) {
+	g := "../../testdata/agents/graph.json"
+	r := runApp(t, nil, nil, "who", "--graph", g, "--target", "repo:acme-app/web", "--read")
+	if r.code != 0 || !strings.Contains(r.stdout, "identity:acme-ai-reviewer[bot]") || !strings.Contains(r.stdout, "members:acme-app") {
+		t.Fatalf("who --read: %+v", r)
+	}
+	r = runApp(t, nil, nil, "who", "--graph", g, "--target", "repo:acme-app/web", "--read", "--apps")
+	if r.code != 0 || strings.Contains(r.stdout, "members:acme-app") || !strings.Contains(r.stdout, "owner in_house, repos all") {
+		t.Fatalf("who --read --apps: %+v", r)
+	}
+	if r = runApp(t, nil, nil, "who", "--graph", g, "--target", "repo:acme-app/web", "--apps"); r.code != exitUsage {
+		t.Fatalf("--apps without --read: %+v", r)
+	}
+}

@@ -186,8 +186,9 @@ type orgState struct {
 	// default GITHUB_TOKEN permission and whether Actions can approve pull
 	// requests (token.go).
 	actionsWorkflow *orgActionsWorkflow
-	// appPush are the org's App installations with contents: write (apps.go).
-	appPush []appGrant
+	// appRead are the org's App installations with contents read or write
+	// (apps.go).
+	appRead []appGrant
 }
 
 // repoGrant is a repository-scoped role from the consumed-licenses list, e.g.
@@ -228,6 +229,8 @@ type collector struct {
 	repoGrants map[string][]repoGrant // lower "owner/repo" -> license grants
 	// app is set in GitHub App mode (app.go).
 	app *appAuth
+	// appOwners caches each installed App's owner by lower slug (apps.go).
+	appOwners map[string]appOwner
 	// entHidden is set when the token cannot read the enterprise; orgs then
 	// come from cfg.Orgs or discovery (orgscope.go).
 	entHidden     bool
@@ -519,6 +522,9 @@ func (k *collector) run(ctx context.Context) error {
 		if err := k.collectOwnerProperty(ctx, o); err != nil {
 			return err
 		}
+		if err := k.collectInstallationRepos(ctx, o); err != nil {
+			return err
+		}
 		k.canPush(o)
 		if err := k.collectPushGrants(ctx, o); err != nil {
 			return err
@@ -532,6 +538,7 @@ func (k *collector) run(ctx context.Context) error {
 		// App edges come last for the same reason: an App that is also a
 		// direct collaborator keeps that live grant.
 		k.appPushEdges(o)
+		k.appReadEdges(o)
 		k.flushNotVisible(o)
 		k.progress(PhaseRepos, i+1, len(k.orgs))
 	}

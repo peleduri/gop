@@ -61,7 +61,7 @@
     },
     "EdgeKind": {
       "type": "string",
-      "enum": ["CAN_PUSH", "USES", "RESOLVES_TO", "DEFINED_IN", "EXECUTES_WITH", "MEMBER_OF", "CAN_TRIGGER", "CAN_ASSUME", "CAN_MERGE_VIA_BOT"]
+      "enum": ["CAN_PUSH", "USES", "RESOLVES_TO", "DEFINED_IN", "EXECUTES_WITH", "MEMBER_OF", "CAN_TRIGGER", "CAN_ASSUME", "CAN_MERGE_VIA_BOT", "CAN_READ"]
     },
     "Attrs": {
       "description": "Flat string attributes. Unknown keys are allowed.",
@@ -124,6 +124,10 @@
         "app_write": {"description": "identity (an installed GitHub App): sorted comma list of the permissions granted with write in any of those orgs (contents, workflows, pull_requests, ...), or none.", "type": "string", "minLength": 1},
         "app_repos": {"description": "identity (an installed GitHub App): all when it is installed on every repository of at least one org, else selected (the selected list is not readable to an org token). On a CAN_PUSH via=app_install edge: the installation's repository selection in that org.", "type": "string", "enum": ["all", "selected"]},
         "app_ai": {"description": "identity (an installed GitHub App): name when its slug names an AI coding or review tool (a name-only signal).", "type": "string", "enum": ["name"]},
+        "app_owner": {"description": "identity (an installed GitHub App): login of the account that owns the App (GET /apps/{app_slug}), or unknown (not_visible).", "type": "string", "minLength": 1},
+        "app_owner_type": {"description": "identity (an installed GitHub App): the owner's account type as GitHub returns it (Organization, User, Enterprise), or unknown (not_visible).", "type": "string", "minLength": 1},
+        "app_owner_class": {"description": "identity (an installed GitHub App): in_house (owned by the enterprise or one of its orgs), vendor (owned by another organization), personal (owned by a user account: whoever holds the App's private key gets every installation's access) or unknown (not_visible).", "type": "string", "enum": ["in_house", "vendor", "personal", "unknown"]},
+        "app_suspended": {"description": "identity (an installed GitHub App): sorted comma list of the collected orgs where the installation is suspended (no access, no edges, while suspended); absent when none is.", "type": "string", "minLength": 1},
         "ref_protected": {"description": "action_ref on a branch: whether branch protection stops a pusher from changing it alone.", "type": "string", "enum": ["true", "false", "unknown"]},
         "ref_protection": {"description": "Comma list of the branch's rules, e.g. reviews,dismiss_stale,status_checks.", "type": "string", "minLength": 1},
         "bypass": {"description": "Comma list of principal IDs that can land code on the protected branch, or move the immutable tag, alone; none, or unknown.", "type": "string", "minLength": 1},
@@ -273,7 +277,7 @@
         "pointer": {"description": "CAN_ASSUME: JSON pointer of the trust inside the supplied file.", "type": "string"},
         "provider": {"description": "CAN_ASSUME: aws, gcp or azure.", "type": "string", "enum": ["aws", "gcp", "azure"]},
         "oidc": {"description": "CAN_ASSUME: the oidc node whose token the trust matches.", "type": "string", "pattern": "^oidc:.+"},
-        "reason": {"description": "CAN_ASSUME with evidence not_visible: why gop cannot decide the match. CAN_PUSH via=app_install with evidence not_visible: why the repository list is unknown.", "type": "string", "minLength": 1},
+        "reason": {"description": "CAN_ASSUME with evidence not_visible: why gop cannot decide the match. CAN_PUSH or CAN_READ via=app_install with evidence not_visible: why the repository list is unknown.", "type": "string", "minLength": 1},
         "trust": {"description": "CAN_ASSUME: the trust's own target when it names more than the cloud_target (an Azure federated credential).", "type": "string", "minLength": 1},
         "source": {"description": "CAN_ASSUME: cartography when the trust came from a Cartography export (gop enrich --cartography); absent for trust files.", "type": "string", "minLength": 1},
         "observed_use": {"description": "CAN_ASSUME: CloudTrail, through a Cartography export, saw a workflow of this repo assume the role.", "type": "string", "enum": ["true"]},

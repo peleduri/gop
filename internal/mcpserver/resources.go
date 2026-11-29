@@ -117,6 +117,7 @@ type Summary struct {
 	ActionPins    *graph.PinStats        `json:"action_pins,omitempty" jsonschema:"workflow uses: lines by how they are pinned: in the workflow file, by actions.lock, by actions.lock to a commit with a known advisory, stale actions.lock entry (not pinned), unpinned; only when the graph has an actions.lock fact"`
 	Orgs          []OrgSummary           `json:"orgs"`
 	TopPrincipals []graph.Score          `json:"top_principals" jsonschema:"top 5 principals by confirmed score"`
+	AppReach      []graph.OrgAppReach    `json:"app_reach,omitempty" jsonschema:"per org whose installed GitHub Apps gop tried to list: the Apps that can read all code and those that can write it, by owner (in_house, vendor, personal, unknown), Apps on selected repositories and suspended installations; visible false means the list was not readable (unknown, not none)"`
 	OrgOwnership  *graph.OrgOwnership    `json:"org_ownership,omitempty" jsonschema:"how concentrated standing org ownership is: accounts by number of orgs owned (1, 2-4, 5-9, 10+, with the accounts in each) and the share of confirmed (principal, repo) pairs that depend on org owner grants; only when an account owns an org"`
 	Note          string                 `json:"note"`
 }
@@ -193,6 +194,7 @@ func (e *Engine) Summary(now time.Time) Summary {
 	if o, ok := e.ix.Ownership(); ok {
 		s.OrgOwnership = &o
 	}
+	s.AppReach = e.ix.AppReach()
 	return s
 }
 

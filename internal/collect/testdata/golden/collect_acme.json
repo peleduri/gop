@@ -152,6 +152,9 @@
         "app_ai": "name",
         "app_id": "9001",
         "app_orgs": "acme-app",
+        "app_owner": "acme-app",
+        "app_owner_class": "in_house",
+        "app_owner_type": "Organization",
         "app_repos": "all",
         "app_slug": "acme-ai-reviewer",
         "app_write": "contents,pull_requests,workflows"
@@ -1278,6 +1281,19 @@
         "app_workflows": "write",
         "permission": "write",
         "rule": "app_install",
+        "via": "app_install"
+      }
+    },
+    {
+      "from": "identity:acme-ai-reviewer[bot]",
+      "to": "org:acme-app",
+      "kind": "CAN_READ",
+      "evidence": "live",
+      "source_api": "rest:GET /orgs/{org}/installations",
+      "observed_at": "0001-01-01T00:00:00Z",
+      "attrs": {
+        "app_repos": "all",
+        "permission": "write",
         "via": "app_install"
       }
     },

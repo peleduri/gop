@@ -106,6 +106,18 @@ const (
 	// were read, not_visible when a deciding fact (the bypass list, required
 	// reviews) is unknown.
 	CanMergeViaBot EdgeKind = "CAN_MERGE_VIA_BOT"
+	// CanRead: identity (a GitHub App, "identity:<slug>[bot]") -> repo or
+	// org. The App's installation grants contents: read or write, so its
+	// tokens can read the code (attrs via=app_install, permission read |
+	// write, app_repos all | selected, reason when not_visible). To an org:
+	// the installation covers every repository of the org, including ones
+	// created later; live when installed on all repositories, not_visible
+	// when installed on selected repositories whose list the token could not
+	// read (possible read of any repository of the org). To a repo: one of
+	// the selected repositories, read live. Context only: CAN_READ never
+	// makes code run, so reach, scores and fixes ignore it. Added in v2
+	// (additive).
+	CanRead EdgeKind = "CAN_READ"
 )
 
 // Node is a vertex. ID is stable and human-readable, e.g. "org:acme-actions",
@@ -504,6 +516,12 @@ const (
 	AttrAppRepos         = "app_repos"         // identity: all (installed on every repository of at least one org) | selected
 	AttrAppAI            = "app_ai"            // identity: name when the slug names an AI coding or review tool (AppAIWords)
 	AttrAppWorkflows     = "app_workflows"     // CAN_PUSH via=app_install: write when the installation also grants workflows: write (it can change workflow files); absent otherwise
+	// Who owns an installed App (GET /apps/{slug}) and whether an
+	// installation is suspended.
+	AttrAppOwner      = "app_owner"       // identity: login of the account that owns the App, or unknown (not_visible)
+	AttrAppOwnerType  = "app_owner_type"  // identity: Organization | User | Enterprise, or unknown (not_visible)
+	AttrAppOwnerClass = "app_owner_class" // identity: in_house | vendor | personal | unknown (AppOwner* values)
+	AttrAppSuspended  = "app_suspended"   // identity: sorted comma list of the collected orgs where the installation is suspended; absent when none is
 
 	// Secret scanning, from the repo's security_and_analysis.
 	AttrSecretScanning       = "secret_scanning"                 // on | off | unknown
@@ -520,7 +538,12 @@ const (
 	// FactAppPush is the coverage fact of an App installed on selected
 	// repositories with contents: write: which repositories it can push to
 	// is not visible to an org token.
-	FactAppPush        = "can_push:app_install"
+	FactAppPush = "can_push:app_install"
+	// FactAppRead is the coverage fact of an App installed on selected
+	// repositories with contents access whose repository list the token
+	// could not read; FactAppOwner of Apps whose owner could not be read.
+	FactAppRead        = "can_read:app_install"
+	FactAppOwner       = "app_owner"
 	FactSecretScanning = "secret_scanning"
 )
 

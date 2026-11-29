@@ -48,12 +48,39 @@ An installation with `contents: write` becomes `CAN_PUSH` edges from the App
 - installed on all repositories: an edge to every repo of the org, evidence
   `inferred` (rule `app_install`), so it counts as confirmed reach;
 - installed on selected repositories: GitHub lists them only to the App's own
-  tokens, never to an org owner's token, so every repo of the org gets a
-  `not_visible` edge (possible reach) and the org a `can_push:app_install`
+  tokens (`GET /user/installations/{id}/repositories` takes a GitHub App user
+  access token), never to an org owner's token, so every repo of the org gets
+  a `not_visible` edge (possible reach) and the org a `can_push:app_install`
   coverage entry. Check the list in the org settings (GitHub Apps, Configure).
+  When the token can list them (token mode only), the App gets `live` edges to
+  the listed repositories only.
 
 `app_workflows=write` on the edge marks an installation that can also change
-workflow files.
+workflow files. A suspended installation gets no edges; the App carries
+`app_suspended` with the orgs.
+
+### App reach: who can read the code
+
+Every installation with `contents: read` or `write` also gets a `CAN_READ`
+edge, which reach and scores ignore: to the org (`live`) when installed on
+all repositories, so the App reads every repository of the org, including
+one moved in later; to each selected repository when the list is readable;
+else to the org as `not_visible` with a `can_read:app_install` coverage
+entry. gop reads each App's owner (`GET /apps/{app_slug}`) and classifies
+it `in_house` (owned by the enterprise or one of its orgs), `vendor` or
+`personal` (owned by a user account: whoever holds the App's private key gets
+the access), or `unknown`. The report's App reach section counts, per org,
+the Apps that can read and write all code by owner class. To ask about one
+repo:
+
+```sh
+gop who --graph graph.json --read --apps --target repo:acme-app/web
+```
+
+The MCP tool `who_can_read` answers the same question; without `--apps` (or
+`kind`) it also lists people and teams with push access or more and org
+members through the default permission. Read-only grants to people and teams
+are not collected.
 
 ## What gop detects
 

@@ -257,6 +257,7 @@ func writeMarkdown(w io.Writer, d data) error {
 		}
 	}
 
+	writeMDAppReach(p, d)
 	if len(d.RepoHardening) > 0 {
 		writeMDHardening(p, d)
 	}

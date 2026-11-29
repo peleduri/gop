@@ -110,6 +110,23 @@ flags may change in minor releases.
   only: no owner, repository, file, query string or token. `gop doctor
   --format json` adds `estimate.endpoints`, the estimate broken down by the
   same families. Library users get it through `collect.Config.Stats`.
+- App reach: gop reads the owner of every installed GitHub App (`GET
+  /apps/{slug}`) and classifies it in-house, vendor or personally owned
+  (identity attrs `app_owner`, `app_owner_type`, `app_owner_class`; an owner
+  gop cannot read is `unknown`, not_visible, with coverage). A new additive
+  edge kind `CAN_READ` (schema stays `gop.graph/v2`) records which Apps can
+  read code: live to the org for an installation on all repositories, live
+  to each selected repository when the token can list them (`GET
+  /user/installations/{id}/repositories`, token mode only), else not_visible
+  to the org with a `can_read:app_install` coverage entry; App mode never
+  lists them. Listed selected repositories also turn the App's `CAN_PUSH`
+  into live edges to those repositories only. Suspended installations
+  (`app_suspended`) get no edges. `CAN_READ` is context: reach, scores and
+  fixes ignore it. The report gets an App reach section (per org, Apps that
+  can read and write all code by owner class), the MCP graph summary an
+  `app_reach` list, and `gop who --read [--apps]` plus the MCP tool
+  `who_can_read` answer who can read one repo's code (people and teams with
+  push or more, org members, Apps).
 - `gop report` gets an Issues view and a navigation rail. Issues lists one
   row per actionable combination gop already detects (an AI agent outsiders
   can start while it holds write, secrets or OIDC; a bot merge with no human
