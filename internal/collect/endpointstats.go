@@ -217,7 +217,7 @@ var apiWords = map[string]bool{
 	"installation": true, "installations": true, "access_tokens": true, "repositories": true,
 	"actions": true, "permissions": true, "workflow": true, "access": true, "contents": true,
 	"branches": true, "protection": true, "collaborators": true, "rules": true, "rulesets": true,
-	"commits": true, "environments": true, "deployment-branch-policies": true, "teams": true,
+	"commits": true, "environments": true, "deployment-branch-policies": true, "deployment_protection_rules": true, "teams": true,
 	"members": true, "memberships": true, "outside_collaborators": true, "custom-repository-roles": true,
 	"consumed-licenses": true, "rate_limit": true, "meta": true, "graphql": true, "secrets": true,
 	"variables": true, "hooks": true, "git": true, "ref": true, "refs": true, "tags": true,

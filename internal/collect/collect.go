@@ -241,8 +241,10 @@ type collector struct {
 	// collabOff disables batched collaborator reads after a query GitHub
 	// does not support (collabbatch.go).
 	collabOff bool
-	// teamsOff disables batched team reads the same way (teamsbatch.go).
+	// teamsOff disables batched team reads the same way (teamsbatch.go),
+	// and envOff batched environment reads (envbatch.go).
 	teamsOff bool
+	envOff   bool
 	// progressFn receives progress updates (progress.go); nil means none.
 	progressFn func(Progress)
 	// host is the GitHub host; ghes is set when it is a GitHub Enterprise
