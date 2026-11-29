@@ -45,6 +45,9 @@ type fixture struct {
 		OrgREST map[string]any `json:"org_rest"`
 		// WorkflowPerms is the org's default GITHUB_TOKEN permission (read|write).
 		WorkflowPerms string `json:"actions_workflow_permissions"`
+		// CanApprove is the org's "Allow GitHub Actions to create and approve
+		// pull requests"; absent means allowed, leaving it to each repo.
+		CanApprove *bool `json:"actions_can_approve_pull_request_reviews"`
 	} `json:"orgs"`
 	Users []json.RawMessage `json:"users"`
 }
@@ -127,7 +130,10 @@ type fakeGitHub struct {
 	// forbidWorkflowPerms makes both default workflow permissions endpoints
 	// return 403 for every repo and org.
 	forbidWorkflowPerms bool
-	userIDs             map[int64]string // /user/{id} -> login
+	// forbidOrgWorkflowPerms makes only the org endpoint return 403 for the
+	// orgs it names, like a token that is a repo admin but not an org owner.
+	forbidOrgWorkflowPerms map[string]bool
+	userIDs                map[int64]string // /user/{id} -> login
 	// app, when set, makes the fake a GitHub App host (app_server_test.go):
 	// /app/* takes the App JWT and every other path an installation token.
 	app *fakeApp

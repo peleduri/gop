@@ -267,12 +267,6 @@ func appMatchWhy(m *graph.Node, bypass, match string) string {
 
 // ---- Allow GitHub Actions to create and approve pull requests ----
 
-// orgCanApprove caches an org's can_approve_pull_request_reviews.
-type orgCanApprove struct {
-	val *bool
-	err error
-}
-
 // collectActionsApprove reads can_approve_pull_request_reviews for each repo
 // with a bot approval made with GITHUB_TOKEN, before the bot merge join.
 func (k *collector) collectActionsApprove(ctx context.Context) error {
@@ -307,12 +301,20 @@ func (k *collector) collectActionsApprove(ctx context.Context) error {
 }
 
 // readCanApprove returns "true" or "false", or "" with a reason when the
-// setting is not visible. The repo setting is read first (the same GET as
-// the default workflow permissions, served from the response cache). When
-// it is refused the org setting is read once: an org that does not allow it
-// proves the repo does not either, while an org that allows it leaves the
-// repo unknown.
+// setting is not visible. The org setting is read first, once per org (the
+// same GET as the default workflow permissions): an org that does not allow
+// it proves the repo does not either, and the repo is not asked. Otherwise
+// the repo setting is read (served from the response cache when the default
+// workflow permissions already read it); when that is refused, an org that
+// allows it leaves the repo unknown.
 func (k *collector) readCanApprove(ctx context.Context, o *orgState, repo *graph.Node) (val, why string, err error) {
+	oc, err := k.orgActionsSettings(ctx, o)
+	if err != nil {
+		return "", "", err
+	}
+	if oc.canApprove != nil && !*oc.canApprove {
+		return "false", "", nil
+	}
 	owner, name, _ := strings.Cut(strings.TrimPrefix(repo.ID, "repo:"), "/")
 	var body struct {
 		CanApprove *bool `json:"can_approve_pull_request_reviews"`
@@ -327,31 +329,8 @@ func (k *collector) readCanApprove(ctx context.Context, o *orgState, repo *graph
 	if rerr == nil {
 		rerr = errors.New("the answer has no can_approve_pull_request_reviews")
 	}
-	if k.actionsApproveOrg == nil {
-		k.actionsApproveOrg = map[string]*orgCanApprove{}
-	}
-	oc := k.actionsApproveOrg[o.login]
-	if oc == nil {
-		oc = &orgCanApprove{}
-		var ob struct {
-			CanApprove *bool `json:"can_approve_pull_request_reviews"`
-		}
-		oc.err = k.cl(o.login).GetJSON(ctx, "/orgs/"+url.PathEscape(o.login)+"/actions/permissions/workflow", &ob)
-		if ctx.Err() != nil {
-			return "", "", ctx.Err()
-		}
-		if oc.err == nil {
-			if oc.val = ob.CanApprove; oc.val == nil {
-				oc.err = errors.New("the answer has no can_approve_pull_request_reviews")
-			}
-		}
-		k.actionsApproveOrg[o.login] = oc
-	}
-	switch {
-	case oc.val != nil && !*oc.val:
-		return "false", "", nil
-	case oc.val != nil:
+	if oc.canApprove != nil {
 		return "", "could not read the repo's \"Allow GitHub Actions to create and approve pull requests\" setting (" + rerr.Error() + "); the org allows it, and the repo may turn it off", nil
 	}
-	return "", "could not read the \"Allow GitHub Actions to create and approve pull requests\" setting: repo: " + rerr.Error() + "; org: " + oc.err.Error(), nil
+	return "", "could not read the \"Allow GitHub Actions to create and approve pull requests\" setting: repo: " + rerr.Error() + "; org: " + oc.approveErr().Error(), nil
 }

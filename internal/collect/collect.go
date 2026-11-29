@@ -168,8 +168,10 @@ type orgState struct {
 	// notVisible counts per-repository not-visible errors by fact until the
 	// org's summary line is logged (notvisible.go).
 	notVisible map[string]*notVisibleTally
-	// workflowDefault caches the org's default workflow permissions (token.go).
-	workflowDefault *orgWorkflowDefault
+	// actionsWorkflow caches the org's Actions workflow settings: the
+	// default GITHUB_TOKEN permission and whether Actions can approve pull
+	// requests (token.go).
+	actionsWorkflow *orgActionsWorkflow
 	// appPush are the org's App installations with contents: write (apps.go).
 	appPush []appGrant
 }
@@ -247,9 +249,6 @@ type collector struct {
 	botFacts     map[string]*botFacts
 	botScriptWFs []botScriptWF
 
-	// actionsApproveOrg caches each org's "allow GitHub Actions to approve
-	// pull requests" setting (botapprove.go).
-	actionsApproveOrg map[string]*orgCanApprove
 	// followWFs are the workflows whose trigger and agent facts wait for
 	// the files one level down, and calledWFs the reusable workflows the
 	// nested expansion read, by action node ID (indirect.go).

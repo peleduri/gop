@@ -270,13 +270,23 @@ func TestBotSelfMergeActionsCanApprove(t *testing.T) {
 	}{
 		{"allowed", &yes, false, false, "true", graph.Live, true, graph.Live},
 		{"not allowed", &no, false, false, "false", graph.Live, false, ""},
-		{"repo refused, org does not allow it", &yes, true, false, "false", graph.Live, false, ""},
+		{"repo refused, org does not allow it", nil, true, false, "false", graph.Live, false, ""},
+		{"repo refused, org allows it", &yes, true, false, "unknown", graph.NotVisible, true, graph.NotVisible},
 		{"not visible", &yes, true, true, "unknown", graph.NotVisible, true, graph.NotVisible},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			f := newFakeGitHub(t)
 			botTokenPlant(t, f, c.canApprove, c.forbid)
 			f.forbidWorkflowPerms = c.hideOrg
+			if c.canApprove == nil {
+				// The org does not allow it, so the repo cannot either.
+				no := false
+				for i := range f.fx.Orgs {
+					if f.fx.Orgs[i].Login == "acme-app" {
+						f.fx.Orgs[i].CanApprove = &no
+					}
+				}
+			}
 			ix := collectFake(t, f)
 			repo := ix.node(t, botRepo)
 			if got, ev := repo.Attrs[graph.AttrActionsCanApprove], attrEv(repo, graph.AttrActionsCanApprove); got != c.attr || ev != c.attrEv {
