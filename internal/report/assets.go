@@ -723,8 +723,8 @@ var s3=section("Fixes that touch this org");fixTable(s3,GOP.fixesFor(D,[name]),"
 var cov=GOP.coverageFor(D,name),s4=section("Coverage gaps");
 if(cov.length){
 var cb=h("tbody");
-cov.forEach(function(x){cb.appendChild(h("tr","",h("td","",code(x.scope)),h("td","",badge("nv","?",x.fact)),h("td","",x.reason),h("td","",x.needs_fix)));});
-s4.appendChild(table("Coverage gaps of "+name,["Scope","Not visible","Why","Access that fixes it"],cb));
+cov.forEach(function(x){cb.appendChild(h("tr","",h("td","",code(x.scope)),h("td","",x.fact),h("td","n",String(x.n)),h("td","",x.reason),h("td","",x.needs_fix)));});
+s4.appendChild(table("Coverage gaps of "+name,["Where","Not visible","Facts","Why","Access that fixes it"],cb));
 }else{s4.appendChild(h("p","note","No coverage gap recorded for this org."));}
 v.appendChild(s4);
 return hd;

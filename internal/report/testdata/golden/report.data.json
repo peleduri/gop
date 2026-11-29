@@ -1,5 +1,5 @@
 {
-  "v": 1,
+  "v": 2,
   "orgs": [
     {
       "id": "org:acme-actions",
@@ -1779,18 +1779,12 @@
   ],
   "coverage": [
     {
-      "scope": "org:acme-legacy",
+      "scope": "acme-legacy",
       "org": "acme-legacy",
-      "fact": "repositories",
+      "fact": "ip_allow_list, repositories on the org",
+      "n": 2,
       "reason": "token is not an org owner",
       "needs_fix": "org owner on acme-legacy (SAML enforced: join through the IdP first)"
-    },
-    {
-      "scope": "org:acme-legacy",
-      "org": "acme-legacy",
-      "fact": "ip_allow_list",
-      "reason": "token is not an org owner",
-      "needs_fix": "org owner on acme-legacy"
     }
   ],
   "truncated": [],

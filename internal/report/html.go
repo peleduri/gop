@@ -200,16 +200,18 @@ var pageTmpl = template.Must(template.New("report").Funcs(template.FuncMap{"icon
 </section>{{end}}
 <section aria-labelledby="coverage">
 <h2 id="coverage">What gop could not see</h2>
-{{if .Coverage}}<p class="lede">These facts are unknown, not absent: reach through them shows as possible, never as confirmed or as safe. The access below would let gop see them.</p>
-<ul class="gaps">{{range .CovGroups}}<li class="card gap"><p class="gap-t"><span class="gi" aria-hidden="true">?</span>{{.Title}}</p><p class="gap-s">{{.Facts}} {{if eq .Facts 1}}fact{{else}}facts{{end}} not visible{{if .Targets}}: {{range $i, $t := .Targets}}{{if $i}}, {{end}}<code>{{$t}}</code>{{end}}{{end}}</p></li>
+{{if .Cov.Total}}<p class="lede">These facts are unknown, not absent: reach through them shows as possible, never as confirmed or as safe. The access below would let gop see them.</p>
+<p class="note">{{.Cov.Line}}</p>
+<ul class="gaps">{{range .CovGroups}}<li class="card gap"><p class="gap-t"><span class="gi" aria-hidden="true">?</span>{{.Title}}</p><p class="gap-s">{{.Facts}} {{if eq .Facts 1}}fact{{else}}facts{{end}} not visible{{if .Targets}}: {{range $i, $t := .Targets}}{{if $i}}, {{end}}<code>{{$t}}</code>{{end}}{{if .More}} and {{.More}} more{{end}}{{end}}</p></li>
 {{end}}</ul>
 {{if .LockLine}}<p class="note">{{.LockLine}}</p>
 {{end}}<div class="card flush scroll"><table class="stack cov">
 <caption class="vh">Coverage: facts the token could not see</caption>
-<thead><tr><th scope="col">Scope</th><th scope="col">Not visible</th><th scope="col">Why</th><th scope="col">Access that fixes it</th></tr></thead>
-<tbody>{{range .Coverage}}<tr><td><code>{{.Scope}}</code></td><td><span class="badge nv"><span aria-hidden="true">?</span> {{.Fact}}</span></td><td data-l="Why">{{.Reason}}</td><td data-l="Fix">{{.NeedsFix}}</td></tr>
+<thead><tr><th scope="col">Where</th><th scope="col">Not visible</th><th scope="col" class="n">Facts</th><th scope="col">Why</th><th scope="col">Access that fixes it</th></tr></thead>
+<tbody>{{range .Cov.Rows}}<tr><td><code>{{.Where}}</code></td><td>{{.Facts}}</td><td class="n" data-l="Facts">{{.N}}</td><td data-l="Why">{{.Reason}}</td><td data-l="Fix">{{.NeedsFix}}</td></tr>
 {{end}}</tbody></table></div>
-{{else}}{{if .LockLine}}<p class="note">{{.LockLine}}</p>
+{{if .Cov.MoreLine}}<p class="note">{{.Cov.MoreLine}}</p>
+{{end}}{{else}}{{if .LockLine}}<p class="note">{{.LockLine}}</p>
 {{end}}<p class="card ok-note"><span aria-hidden="true">✓</span> Every fact gop looked for was visible to the token.</p>{{end}}
 </section>
 {{if .Pinned}}<section aria-labelledby="pinned">

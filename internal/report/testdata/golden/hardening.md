@@ -77,9 +77,11 @@ No candidate fix removes confirmed reach.
 
 ## Coverage
 
-| Scope | Not visible | Why | Access that fixes it |
-|---|---|---|---|
-| org:acme-legacy | ip\_allow\_list | token is not an org owner | org owner on acme-legacy |
+1 fact not visible to the token on 1 org: token is not an org owner.
+
+| Where | Not visible | Facts | Why | Access that fixes it |
+|---|---|---:|---|---|
+| org:acme-legacy | ip\_allow\_list | 1 | token is not an org owner | org owner on acme-legacy |
 
 ---
 

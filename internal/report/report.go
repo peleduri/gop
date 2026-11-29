@@ -167,8 +167,10 @@ type data struct {
 	// AgentsMoreLine, PinnedMoreLine and HardenReposMoreLine say how many
 	// rows a capped section left out and how to list them; "" when none.
 	AgentsMoreLine, PinnedMoreLine, HardenReposMoreLine string
-	Coverage                                            []graph.Coverage
-	Banner                                              *banner // set only with Options.Changes
+	// Cov is the Coverage section grouped by org, reason and fix
+	// (coverage.go); the graph keeps every entry.
+	Cov    covView
+	Banner *banner // set only with Options.Changes
 	// Ownership is the org ownership concentration; nil when no account
 	// owns an org in this graph.
 	Ownership *ownership
@@ -524,7 +526,7 @@ func build(g *graph.Graph, opts Options) data {
 	d.AgentsMoreLine = moreLine(d.AgentsMore, "agent workflow", "agent workflows")
 	d.PinnedMoreLine = moreLine(d.PinnedMore, "pinned action", "pinned actions")
 	d.HardenReposMoreLine = moreLine(d.HardenReposMore, "repo", "repos")
-	d.Coverage = g.Coverage
+	d.Cov = coverageView(g.Coverage)
 	if opts.Changes != nil {
 		d.Banner = buildBanner(opts.Changes, pick)
 	}

@@ -348,6 +348,12 @@ flags may change in minor releases.
   request per repo with default-token workflows). An org value of `write` or
   that allows approvals, or an org setting the token cannot read, keeps the
   per-repo reads; the graph and its evidence are unchanged.
+- `gop report` collapses the Coverage section into one row per org,
+  reason and access that fixes it, with the facts, how many repos or other
+  scopes they cover and a few examples, under a one-line count. Entries that
+  group with nothing stay as single rows, capped at 20 with a count of the
+  rest. The HTML embeds the grouped rows (embedded data version 2: a
+  coverage row has `n`, its entry count). The graph keeps every entry.
 - The brand typeface is IBM Plex Sans (400, 500, 600) with IBM Plex Mono
   (400, 500), both SIL OFL, self-hosted under `brand/fonts/` with their
   license; the system stack stays as the fallback (`--gop-font-sans`,
