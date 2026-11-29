@@ -317,6 +317,14 @@ flags may change in minor releases.
   Codex loads user skills from `~/.agents/skills`.
 
 ### Changed
+- `gop collect` reads the org Actions workflow settings
+  (`GET /orgs/{org}/actions/permissions/workflow`) first, once per org. An org
+  default `GITHUB_TOKEN` permission of `read` proves `read` for every repo, and
+  an org that does not allow Actions to approve pull requests proves the same
+  for every repo, so the per-repo reads of that setting are skipped (up to one
+  request per repo with default-token workflows). An org value of `write` or
+  that allows approvals, or an org setting the token cannot read, keeps the
+  per-repo reads; the graph and its evidence are unchanged.
 - The brand typeface is IBM Plex Sans (400, 500, 600) with IBM Plex Mono
   (400, 500), both SIL OFL, self-hosted under `brand/fonts/` with their
   license; the system stack stays as the fallback (`--gop-font-sans`,
