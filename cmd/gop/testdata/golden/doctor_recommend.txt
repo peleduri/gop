@@ -17,7 +17,7 @@ Checks
   PASS  write scopes           none beyond repo, which private contents require
   PASS  expiry                 expires 2027-02-01 00:00:00 UTC
   PASS  orgs                   4 of 4 organizations readable (from enterprise organizations)
-  WARN  rate limit             collect needs about 15394 REST requests and 4980 remain; it will wait for 3 rate-limit reset(s); about 2016 GraphQL points and 4995 of 5000 remain
+  WARN  rate limit             collect needs about 15394 REST requests and 4980 remain; it will wait for 3 rate-limit reset(s); about 2020 GraphQL points and 4995 of 5000 remain
                                fix: run collect after the reset at 2026-11-23T12:40:00Z, or with a token that has more budget
 
 Rate limit
@@ -26,7 +26,7 @@ Rate limit
 
 Estimate for gop collect
   4 orgs, 3600 repos (GET /orgs/{org} counts), 3 workflows per repo assumed
-  about 15682 requests (15394 REST, 288 GraphQL queries costing about 2016 points) and 239 minutes, including 3 rate-limit wait(s)
+  about 15686 requests (15394 REST, 292 GraphQL queries costing about 2020 points) and 239 minutes, including 3 rate-limit wait(s)
 
 Recommendation: use GitHub App mode
   with this token collect takes about 239 minutes (3 rate-limit waits): one token has one hourly budget

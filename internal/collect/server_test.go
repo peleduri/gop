@@ -127,6 +127,17 @@ type fakeGitHub struct {
 	collabUnsupported bool
 	collabPageMax     int
 	noPermSources     bool
+	// teamQueries counts batched team { repositories members } queries;
+	// teamUnsupported answers them with a query-level error; teamPageMax
+	// (default 100) is how many items one team list returns per page;
+	// forbidTeamRepos makes a team's repository list ("org/slug") 403 over
+	// REST and FORBIDDEN over GraphQL.
+	teamQueries     int
+	teamUnsupported bool
+	teamPageMax     int
+	forbidTeamRepos map[string]bool
+	// teamFail answers the next team queries with a 502.
+	teamFail int
 	// forbidWorkflowPerms makes both default workflow permissions endpoints
 	// return 403 for every repo and org.
 	forbidWorkflowPerms bool
@@ -206,7 +217,7 @@ func newFakeGitHub(t *testing.T) *fakeGitHub {
 	if err != nil {
 		t.Fatal(err)
 	}
-	f := &fakeGitHub{t: t, pageSize: 3, failures: map[string]int{}, hits: map[string]int{}, forbidCollab: map[string]bool{},
+	f := &fakeGitHub{t: t, pageSize: 3, failures: map[string]int{}, hits: map[string]int{}, forbidCollab: map[string]bool{}, forbidTeamRepos: map[string]bool{},
 		collabStatus:   map[string]int{},
 		extraWorkflows: map[string]string{}, extraFiles: map[string]string{}, installsDenied: map[string]bool{}, installs: map[string][]map[string]any{
 			// Planted case 1: an AI review App installed on every repository
@@ -598,24 +609,18 @@ func (f *fakeGitHub) teams(w http.ResponseWriter, r *http.Request, rest string) 
 					writeJSON(w, 403, map[string]string{"message": "Must have admin rights to Team."})
 					return
 				}
-				seen := map[string]bool{}
-				var walk func(slug string)
-				walk = func(slug string) {
-					for _, l := range visible[slug].Members {
-						if !seen[l] {
-							seen[l] = true
-							b, _ := json.Marshal(map[string]any{"login": l, "type": "User"})
-							items = append(items, b)
-						}
-					}
-					for _, c := range o.Teams {
-						if c.Parent == slug {
-							walk(c.Slug)
-						}
-					}
+				for _, l := range teamMemberLogins(o.Teams, visible, t.Slug) {
+					b, _ := json.Marshal(map[string]any{"login": l, "type": "User"})
+					items = append(items, b)
 				}
-				walk(t.Slug)
 			case "repos":
+				f.mu.Lock()
+				forbid := f.forbidTeamRepos[o.Login+"/"+t.Slug]
+				f.mu.Unlock()
+				if forbid {
+					writeJSON(w, 403, map[string]string{"message": "Must have admin rights to Team."})
+					return
+				}
 				for _, rp := range t.Repos {
 					b, _ := json.Marshal(map[string]any{
 						"name": rp.Name, "full_name": o.Login + "/" + rp.Name, "role_name": rp.RoleName,
@@ -990,6 +995,10 @@ func (f *fakeGitHub) graphql(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	q := req.Query
+	if strings.Contains(q, ": team(slug: $") {
+		f.teamQuery(w, q, req.Variables)
+		return
+	}
 	if strings.Contains(q, "...gopCollaborators") {
 		f.collabQuery(w, q, req.Variables)
 		return

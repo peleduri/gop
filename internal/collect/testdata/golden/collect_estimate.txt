@@ -1,5 +1,5 @@
 ## small
-collect: estimate: about 123 requests for 15 repositories in 4 orgs, about 1m with this token (0 rate-limit resets)
+collect: estimate: about 127 requests for 15 repositories in 4 orgs, about 1m with this token (0 rate-limit resets)
 ## large
-collect: estimate: about 184514 requests for 42503 repositories in 4 orgs, about 51h23m with this token (36 rate-limit resets)
+collect: estimate: about 184518 requests for 42503 repositories in 4 orgs, about 51h23m with this token (36 rate-limit resets)
 collect: recommendation: one token has one hourly rate limit; in GitHub App mode each org installation has its own and up to 4 orgs are read at a time: about 48h29m (see https://github.com/peleduri/gop/blob/main/docs/github-app-token.md). This run goes on.

@@ -63,7 +63,7 @@
     {
       "name": "rate limit",
       "status": "warn",
-      "detail": "collect needs about 15394 REST requests and 4980 remain; it will wait for 3 rate-limit reset(s); about 2016 GraphQL points and 4995 of 5000 remain",
+      "detail": "collect needs about 15394 REST requests and 4980 remain; it will wait for 3 rate-limit reset(s); about 2020 GraphQL points and 4995 of 5000 remain",
       "fix": "run collect after the reset at 2026-11-23T12:40:00Z, or with a token that has more budget"
     }
   ],
@@ -114,10 +114,10 @@
     "repos": 3600,
     "repos_rest_orgs": 4,
     "assumed_workflows_per_repo": 3,
-    "requests": 15682,
+    "requests": 15686,
     "rest_requests": 15394,
-    "graphql_queries": 288,
-    "graphql_points": 2016,
+    "graphql_queries": 292,
+    "graphql_points": 2020,
     "minutes": 239,
     "rate_limit_waits": 3,
     "endpoints": [
@@ -142,6 +142,11 @@
       {
         "endpoint": "GET /orgs/{org}/repos",
         "requests": 36
+      },
+      {
+        "endpoint": "graphql teams",
+        "requests": 4,
+        "graphql_points": 4
       }
     ]
   },
