@@ -90,12 +90,18 @@ type Client struct {
 	// stats, when set, counts requests per endpoint family
 	// (endpointstats.go); copies share it.
 	stats *endpointStats
+	// hb, when set, logs a heartbeat line at least every minute while a
+	// rate-limit wait lasts (runeta.go); copies share it.
+	hb *heartbeat
 }
 
 // RateState is the last rate-limit budget the client saw. A remaining count
 // of -1 means no response has reported it yet.
 type RateState struct {
-	RESTRemaining    int
+	RESTRemaining int
+	// RESTLimit is the hourly REST budget (X-RateLimit-Limit); 0 when not
+	// reported yet.
+	RESTLimit        int
 	RESTReset        time.Time
 	GraphQLRemaining int
 	GraphQLReset     time.Time
@@ -160,6 +166,9 @@ func (c *Client) noteRateHeaders(h http.Header, graphql bool) {
 		c.rate.s.GraphQLRemaining, c.rate.s.GraphQLReset = rem, reset
 	} else {
 		c.rate.s.RESTRemaining, c.rate.s.RESTReset = rem, reset
+		if lim, err := strconv.Atoi(strings.TrimSpace(h.Get("X-RateLimit-Limit"))); err == nil && lim > 0 {
+			c.rate.s.RESTLimit = lim
+		}
 	}
 }
 
@@ -556,7 +565,7 @@ func (c *Client) doAccept(ctx context.Context, method string, u *url.URL, body [
 			c.pauseFor(wait)
 			if attempt < c.maxAttempts {
 				c.logf("collect: rate limited on %s, waiting %s", redactedPath(u), wait.Round(time.Second))
-				if err := c.sleep(ctx, wait); err != nil {
+				if err := c.waitFor(ctx, wait, "a rate limit to clear"); err != nil {
 					return nil, err
 				}
 			}
@@ -862,7 +871,8 @@ func (c *Client) GraphQL(ctx context.Context, query string, vars map[string]any,
 				return nil, err
 			}
 			c.pauseFor(wait)
-			if err := c.sleep(ctx, wait); err != nil {
+			c.logf("collect: GraphQL rate limited, waiting %s", wait.Round(time.Second))
+			if err := c.waitFor(ctx, wait, "the GraphQL rate limit to clear"); err != nil {
 				return nil, err
 			}
 			c.stats.count("graphql "+graphQLKind(ctx), func(e *EndpointStat) { e.Retries++ })

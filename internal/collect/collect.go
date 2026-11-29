@@ -157,8 +157,12 @@ const (
 )
 
 type orgState struct {
-	login        string
-	archived     bool
+	login    string
+	archived bool
+	// repoTotal is the org's repository count from the enterprise org list
+	// (repositories { totalCount }), for the run estimate and ETA; -1 when
+	// not known.
+	repoTotal    int
 	node         *graph.Node
 	ownerVisible bool
 	repos        []*graph.Node
@@ -268,6 +272,9 @@ type collector struct {
 	phaseOrg int
 	// prefetchCounters track the parallel App-mode prefetch (parallel.go).
 	prefetchCounters
+	// eta tracks the run's position and time left (runeta.go); nil in a
+	// prefetch worker.
+	eta *etaState
 }
 
 // Collect reads the enterprise and returns the evidence graph.
@@ -317,6 +324,8 @@ func Collect(ctx context.Context, cfg Config) (*graph.Graph, error) {
 	c = c.withBudget(budget)
 	stats := newEndpointStats()
 	c = c.withStats(stats)
+	hb := &heartbeat{logf: c.logf}
+	c = c.withHeartbeat(hb)
 	var cache *responseCache
 	if cfg.Stats != nil {
 		defer func() {
@@ -349,7 +358,8 @@ func Collect(ctx context.Context, cfg Config) (*graph.Graph, error) {
 		c = c.WithTokenSource(noTokenSource{})
 	}
 	k := newCollector(cfg, c, app)
-	k.progressFn = progressFunc(cfg)
+	k.progressFn = progressFuncAt(cfg, c.now)
+	k.startETA(hb)
 	if cache != nil {
 		resumed, err := cache.beginRun(cfg.Enterprise, cfg.Orgs, cfg.Resume, k.now)
 		if err != nil {
@@ -460,6 +470,7 @@ func (k *collector) run(ctx context.Context) error {
 		return err
 	}
 	k.progress(PhaseOrgs, len(k.orgs), len(k.orgs))
+	k.upfrontEstimate()
 	if k.entHidden {
 		setAttr(ent, "orgs", "unknown", graph.NotVisible)
 	} else {
@@ -669,8 +680,11 @@ type pageInfo struct {
 
 type orgConn struct {
 	Nodes []struct {
-		Login      string  `json:"login"`
-		ArchivedAt *string `json:"archivedAt"`
+		Login        string  `json:"login"`
+		ArchivedAt   *string `json:"archivedAt"`
+		Repositories *struct {
+			TotalCount int `json:"totalCount"`
+		} `json:"repositories"`
 	} `json:"nodes"`
 	PageInfo pageInfo `json:"pageInfo"`
 }
@@ -678,7 +692,7 @@ type orgConn struct {
 const orgsQuery = `query($slug: String!, $after: String) {
   enterprise(slug: $slug) {
     organizations(first: 100, after: $after) {
-      nodes { login archivedAt }
+      nodes { login archivedAt repositories { totalCount } }
       pageInfo { hasNextPage endCursor }
     }
   }
@@ -689,6 +703,7 @@ func (k *collector) collectOrgs(ctx context.Context) error {
 	type entry struct {
 		login    string
 		archived bool
+		repos    int // repositories the token can see, -1 when not returned
 	}
 	var all []entry
 	for {
@@ -710,7 +725,11 @@ func (k *collector) collectOrgs(ctx context.Context) error {
 			return k.collectOrgsWithoutEnterprise(ctx, gqlErrs)
 		}
 		for _, n := range data.Enterprise.Organizations.Nodes {
-			all = append(all, entry{n.Login, n.ArchivedAt != nil && *n.ArchivedAt != ""})
+			repos := -1
+			if n.Repositories != nil {
+				repos = n.Repositories.TotalCount
+			}
+			all = append(all, entry{n.Login, n.ArchivedAt != nil && *n.ArchivedAt != "", repos})
 		}
 		pi := data.Enterprise.Organizations.PageInfo
 		if !pi.HasNextPage || pi.EndCursor == "" {
@@ -729,7 +748,7 @@ func (k *collector) collectOrgs(ctx context.Context) error {
 		}
 		n := k.node("org:"+e.login, graph.KindOrg, e.login)
 		setAttr(n, graph.AttrArchived, strconv.FormatBool(e.archived), graph.Live)
-		o := &orgState{login: e.login, archived: e.archived, node: n}
+		o := &orgState{login: e.login, archived: e.archived, node: n, repoTotal: e.repos}
 		k.orgs = append(k.orgs, o)
 		k.byLower[strings.ToLower(e.login)] = o
 	}
@@ -1287,7 +1306,10 @@ func (k *collector) collectPushGrants(ctx context.Context, o *orgState) error {
 		return err
 	}
 	failed := 0
-	for _, r := range o.repos {
+	for j, r := range o.repos {
+		if k.phase == PhaseRepos {
+			k.progressSub(PhaseRepos, k.phaseOrg, len(k.orgs), j, len(o.repos))
+		}
 		if r.Attrs[graph.AttrArchived] == "true" {
 			continue
 		}

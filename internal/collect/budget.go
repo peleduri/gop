@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strconv"
 	"sync"
 	"time"
 
@@ -116,7 +117,7 @@ func (c *Client) keepReserve(ctx context.Context, b *requestBudget, graphql bool
 			}
 			c.logf("collect: %s: %d requests left, keeping %d in reserve: waiting %s for the reset at %s",
 				api, rem, b.reserve, wait.Round(time.Second), reset.UTC().Format(time.RFC3339))
-			if err := c.sleep(ctx, wait); err != nil {
+			if err := c.waitFor(ctx, wait, "the "+api+" rate limit reset (keeping "+strconv.Itoa(b.reserve)+" in reserve)"); err != nil {
 				return err
 			}
 		}

@@ -280,11 +280,14 @@ func (k *collector) collectActionsApprove(ctx context.Context) error {
 	if len(need) == 0 {
 		return nil
 	}
+	done := 0
 	for _, o := range k.orgs {
 		for _, repo := range o.repos {
 			if !need[repo.ID] || repo.Attrs[graph.AttrArchived] == "true" {
 				continue
 			}
+			k.progress(phaseActionsApprov, done, len(need))
+			done++
 			v, why, err := k.readCanApprove(ctx, o, repo)
 			if err != nil {
 				return err
@@ -297,6 +300,7 @@ func (k *collector) collectActionsApprove(ctx context.Context) error {
 			k.cover(repo.ID, graph.AttrActionsCanApprove, why, "admin on "+strings.TrimPrefix(repo.ID, "repo:")+" (or org owner)")
 		}
 	}
+	k.progress(phaseActionsApprov, len(need), len(need))
 	return nil
 }
 

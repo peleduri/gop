@@ -421,7 +421,8 @@ func (k *collector) followIndirect(ctx context.Context) error {
 	read := func(owner, repo, p, ref string) ([]byte, error) {
 		return k.readScanned(ctx, owner, repo, p, ref, followMaxBytes)
 	}
-	for _, t := range k.followWFs {
+	for i, t := range k.followWFs {
+		k.progress(phaseIndirect, i, len(k.followWFs))
 		owner, repo := t.o.login, repoName(t.o, t.repo)
 		ind := &Indirect{Actions: map[string]IndirectFile{}, Workflows: map[string]IndirectFile{}, Scripts: map[string][]byte{}}
 		fail := func(p string, err error) {
@@ -502,6 +503,9 @@ func (k *collector) followIndirect(ctx context.Context) error {
 		k.addTriggerFacts(t.o, t.repo, t.wid, t.wn, facts)
 		addAgentFacts(t.wn, facts)
 		k.recordMemoryFacts(t.wid, facts)
+	}
+	if len(k.followWFs) > 0 {
+		k.progress(phaseIndirect, len(k.followWFs), len(k.followWFs))
 	}
 	return nil
 }

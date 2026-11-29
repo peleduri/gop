@@ -38,7 +38,8 @@ func (k *collector) collectActionsAccess(ctx context.Context) error {
 	}
 	sort.Strings(ids)
 	ghesReason, ghesFix, ghesSkip := k.ghesGate(capActionsAccess)
-	for _, id := range ids {
+	for i, id := range ids {
+		k.progress(phaseActionsAccess, i, len(ids))
 		n, ok := k.nodes[id]
 		if !ok {
 			continue
@@ -74,6 +75,9 @@ func (k *collector) collectActionsAccess(ctx context.Context) error {
 			continue
 		}
 		setAttr(n, graph.AttrActionsAccess, resp.AccessLevel, graph.Live)
+	}
+	if len(ids) > 0 {
+		k.progress(phaseActionsAccess, len(ids), len(ids))
 	}
 	k.consumerOrgs()
 	return nil

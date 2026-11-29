@@ -188,7 +188,8 @@ func (k *collector) collectEnvironments(ctx context.Context) error {
 	}
 	sort.Strings(repos)
 	read := map[string]*repoEnvs{}
-	for _, full := range repos {
+	for i, full := range repos {
+		k.progress(phaseEnvironments, i, len(repos))
 		re, err := k.readEnvironments(ctx, full, need[full])
 		if err != nil {
 			return err
@@ -198,6 +199,7 @@ func (k *collector) collectEnvironments(ctx context.Context) error {
 			k.cover("repo:"+full, graph.FactEnvironments, "could not read deployment environments: "+re.err, re.fix)
 		}
 	}
+	k.progress(phaseEnvironments, len(repos), len(repos))
 	for _, e := range k.envEdges {
 		k.applyEnvEdge(e, read[e.repo])
 	}

@@ -176,8 +176,9 @@ type fakeGitHub struct {
 	// (parallel_test.go).
 	latency time.Duration
 
-	// gqlRepoTotals overrides the repositories totalCount gop doctor's
-	// enterprise query returns per org (default: the fixture's repo count).
+	// gqlRepoTotals overrides the repositories totalCount the enterprise org
+	// lists of gop doctor and collect return per org (default: the
+	// fixture's repo count).
 	gqlRepoTotals map[string]int
 
 	// pushedAt overrides a listed repo's pushed_at and updated_at per
@@ -1033,7 +1034,12 @@ func (f *fakeGitHub) graphql(w http.ResponseWriter, r *http.Request) {
 			if o.ArchivedAt != "" {
 				archived = o.ArchivedAt
 			}
-			nodes = append(nodes, map[string]any{"login": o.Login, "archivedAt": archived})
+			total, ok := f.gqlRepoTotals[o.Login]
+			if !ok {
+				total = len(o.Repos)
+			}
+			nodes = append(nodes, map[string]any{"login": o.Login, "archivedAt": archived,
+				"repositories": map[string]any{"totalCount": total}})
 		}
 		writeJSON(w, 200, map[string]any{"data": map[string]any{"enterprise": map[string]any{
 			"organizations": f.gqlPage(nodes, req.Variables["after"]),

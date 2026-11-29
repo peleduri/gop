@@ -110,7 +110,7 @@ func (k *collector) addRESTOrg(ctx context.Context, login, src, inSrc string) er
 	n := k.node("org:"+login, graph.KindOrg, login)
 	setAttr(n, attrInEnterpriseSource, inSrc, graph.Live)
 	setAttr(n, attrSource, src, graph.Live)
-	o := &orgState{login: login, node: n}
+	o := &orgState{login: login, node: n, repoTotal: -1}
 	var ao apiOrg
 	if err := k.cl(login).GetJSON(ctx, "/orgs/"+url.PathEscape(login), &ao); err != nil {
 		if ctx.Err() != nil {
