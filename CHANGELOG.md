@@ -7,6 +7,14 @@ flags may change in minor releases.
 
 ## [Unreleased]
 ### Added
+- `gop collect` ends with a per-endpoint request table: the 15 endpoint
+  families with the most requests (path templates and GraphQL query kinds),
+  with requests sent, 2xx, 304, reused (resumed or replayed), errors, retries
+  and GraphQL points, and the totals. `--stats-out stats.json` writes the full
+  accounting as JSON (errors by status), also for a partial graph. Templates
+  only: no owner, repository, file, query string or token. `gop doctor
+  --format json` adds `estimate.endpoints`, the estimate broken down by the
+  same families. Library users get it through `collect.Config.Stats`.
 - `gop report` gets an Issues view and a navigation rail. Issues lists one
   row per actionable combination gop already detects (an AI agent outsiders
   can start while it holds write, secrets or OIDC; a bot merge with no human

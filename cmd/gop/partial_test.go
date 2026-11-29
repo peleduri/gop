@@ -97,3 +97,36 @@ func TestCollectPartialWritesGraph(t *testing.T) {
 		t.Errorf("partial collect without a cache: %+v", r)
 	}
 }
+
+// The end-of-run request table goes to stderr and --stats-out gets the JSON,
+// for a partial graph too.
+func TestCollectStatsOut(t *testing.T) {
+	stopped := func(_ context.Context, cfg collect.Config) (*graph.Graph, error) {
+		g, err := graph.LoadFile(fixture)
+		if err != nil {
+			return nil, err
+		}
+		g.Partial, g.PartialReason = true, graph.PartialInterrupted
+		cfg.Stats(collect.RequestStats{
+			Endpoints: []collect.EndpointStat{{Endpoint: "GET /repos/{owner}/{repo}/environments", Sent: 7, OK: 5, Errors: map[string]int{"403": 2}}},
+			Total:     collect.EndpointStat{Endpoint: "total", Sent: 7, OK: 5, Errors: map[string]int{"403": 2}},
+		})
+		return g, &collect.PartialError{Reason: graph.PartialInterrupted, Err: context.Canceled}
+	}
+	dir := t.TempDir()
+	statsPath := filepath.Join(dir, "stats.json")
+	r := runApp(t, map[string]string{"GITHUB_TOKEN": "test-token-value-123"}, stopped, "collect", "--enterprise", "acme",
+		"--out", filepath.Join(dir, "g.json"), "--stats-out", statsPath)
+	if r.code != exitPartial || !strings.Contains(r.stderr, "requests by endpoint (7 sent, 1 endpoints)") ||
+		!strings.Contains(r.stderr, "GET /repos/{owner}/{repo}/environments") {
+		t.Fatalf("collect: %+v", r)
+	}
+	data, err := os.ReadFile(statsPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got collect.RequestStats
+	if err := json.Unmarshal(data, &got); err != nil || len(got.Endpoints) != 1 || got.Endpoints[0].Errors["403"] != 2 {
+		t.Errorf("stats.json = %s (%v)", data, err)
+	}
+}

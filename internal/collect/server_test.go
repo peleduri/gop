@@ -163,7 +163,9 @@ type fakeGitHub struct {
 	etags       bool
 	conditional map[string]int
 	notModified map[string]int
-	ok200       map[string]bool
+	// noETag, with etags, serves paths containing it without an ETag.
+	noETag string
+	ok200  map[string]bool
 	// cancelAfter, when > 0, calls cancel and fails every request after the
 	// first cancelAfter (a simulated interruption). requests counts every
 	// request served.
@@ -289,7 +291,7 @@ func (f *fakeGitHub) handle(w http.ResponseWriter, r *http.Request) {
 	for k, v := range rec.Header() {
 		w.Header()[k] = v
 	}
-	if etags && rec.Code == http.StatusOK {
+	if etags && rec.Code == http.StatusOK && (f.noETag == "" || !strings.Contains(r.URL.Path, f.noETag)) {
 		etag := fmt.Sprintf(`"%x"`, sha256.Sum256(rec.Body.Bytes()))
 		w.Header().Set("ETag", etag)
 		if inm == etag {

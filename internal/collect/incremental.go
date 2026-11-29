@@ -489,6 +489,7 @@ func (rs *replayStore) get(ctx context.Context, c *Client, u *url.URL, accept st
 	if repo != "" {
 		file = contentsFile(rel, u)
 		if r, err, ok := rs.serveREST(key, repo, file, u); ok {
+			c.stats.count(c.endpointFamily(ctx, http.MethodGet, u), func(s *EndpointStat) { s.Replayed++ })
 			return r, err
 		}
 		rs.markFetched(repo)
@@ -796,6 +797,9 @@ func (rs *replayStore) graphql(ctx context.Context, c *Client, p *aliasPlan, que
 			}
 		}
 		miss = append(miss, i)
+	}
+	if len(miss) == 0 {
+		c.stats.count("graphql "+graphQLKind(ctx), func(s *EndpointStat) { s.Replayed++ })
 	}
 	if len(miss) > 0 {
 		q, v := query, vars

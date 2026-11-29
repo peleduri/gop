@@ -235,6 +235,18 @@ type DoctorEstimate struct {
 	PerInstallation bool `json:"per_installation,omitempty"`
 	Parallel        int  `json:"parallel,omitempty"`
 	MaxOrgRequests  int  `json:"max_org_requests,omitempty"`
+	// Endpoints breaks Requests down by the endpoint families of collect's
+	// request accounting (gop collect --stats-out), so an estimate can be
+	// compared with a run. The reads doctor does not estimate one by one
+	// (org and enterprise level) are one "other" entry.
+	Endpoints []EndpointEstimate `json:"endpoints,omitempty"`
+}
+
+// EndpointEstimate is the estimated requests of one endpoint family.
+type EndpointEstimate struct {
+	Endpoint      string `json:"endpoint"`
+	Requests      int    `json:"requests"`
+	GraphQLPoints int    `json:"graphql_points,omitempty"`
 }
 
 // DoctorRecommendation is doctor's advice when a token-mode collect would
@@ -848,6 +860,7 @@ func (d *doctor) estimate() {
 	}
 	e := &DoctorEstimate{AssumedWorkflows: estAvgWorkflows}
 	var orgReqs []int // per-org requests, for App-mode scheduling
+	listPages := 0    // repository list pages
 	for _, o := range r.Orgs {
 		if o.Status != "ok" {
 			continue
@@ -870,7 +883,9 @@ func (d *doctor) estimate() {
 		if o.ReposLowerBound {
 			e.ReposLowerBound++
 		}
-		e.Requests += estPerOrg + int(math.Ceil(float64(*o.Repos)/estReposPerPage))
+		pages := int(math.Ceil(float64(*o.Repos) / estReposPerPage))
+		listPages += pages
+		e.Requests += estPerOrg + pages
 		orgReqs = append(orgReqs, estOrgRequests(*o.Repos))
 	}
 	e.Requests += estEnterprise + e.OrgsUncounted*estPerOrg
@@ -896,6 +911,7 @@ func (d *doctor) estimate() {
 		e.GraphQLPoints += pts
 	}
 	e.Requests += e.GraphQLQueries
+	e.Endpoints = estEndpoints(e, listPages)
 	if r.Token.Kind == KindApp {
 		d.estimateApp(e, orgReqs)
 		return
@@ -933,6 +949,35 @@ func (d *doctor) estimate() {
 			fmt.Sprintf("collect needs about %d REST requests and %d of %d remain%s", e.RESTRequests, b.Remaining, b.Limit, gql), "")
 	}
 	d.recommendApp(e, orgReqs)
+}
+
+// estEndpoints breaks e's requests down by endpoint family; listPages is
+// the repository list pages. Workflow files, nested files and scripts count
+// as REST contents reads (batched GraphQL file reads cost fewer).
+func estEndpoints(e *DoctorEstimate, listPages int) []EndpointEstimate {
+	contents := e.Repos*(estPerRepo+estAvgWorkflows) + int(math.Ceil(float64(e.Repos)*estBotScriptPct/100)) +
+		int(math.Ceil(float64(e.Repos)*estFollowPct/100))
+	pq, pp := batchCost(e.Repos, estProtectionCostPerRepo)
+	cq, cp := batchCost(e.Repos, estCollabCostPerRepo)
+	out := []EndpointEstimate{
+		{Endpoint: "GET /repos/{owner}/{repo}/contents/{path}", Requests: contents},
+		{Endpoint: "GET /orgs/{org}/repos", Requests: listPages},
+		{Endpoint: "graphql protection", Requests: pq, GraphQLPoints: pp},
+		{Endpoint: "graphql collaborators", Requests: cq, GraphQLPoints: cp},
+	}
+	other := e.Requests
+	for _, x := range out {
+		other -= x.Requests
+	}
+	out = append(out, EndpointEstimate{Endpoint: "other", Requests: other})
+	var nz []EndpointEstimate
+	for _, x := range out {
+		if x.Requests > 0 {
+			nz = append(nz, x)
+		}
+	}
+	sort.SliceStable(nz, func(i, j int) bool { return nz[i].Requests > nz[j].Requests })
+	return nz
 }
 
 // estOrgRequests estimates one org's requests with repos repositories, as

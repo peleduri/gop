@@ -119,7 +119,31 @@
     "graphql_queries": 288,
     "graphql_points": 2016,
     "minutes": 239,
-    "rate_limit_waits": 3
+    "rate_limit_waits": 3,
+    "endpoints": [
+      {
+        "endpoint": "GET /repos/{owner}/{repo}/contents/{path}",
+        "requests": 15300
+      },
+      {
+        "endpoint": "graphql protection",
+        "requests": 144,
+        "graphql_points": 1872
+      },
+      {
+        "endpoint": "graphql collaborators",
+        "requests": 144,
+        "graphql_points": 144
+      },
+      {
+        "endpoint": "other",
+        "requests": 58
+      },
+      {
+        "endpoint": "GET /orgs/{org}/repos",
+        "requests": 36
+      }
+    ]
   },
   "recommendation": {
     "mode": "github_app",

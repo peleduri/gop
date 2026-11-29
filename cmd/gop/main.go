@@ -56,7 +56,7 @@ Usage:
   gop collect --enterprise <slug> --out graph.json [--orgs a,b] [--app-id N --app-key-file PATH [--parallel N]]
               [--oidc-trust <files>] [--github-url URL] [--verbose] [--advisories <zip|dir> | --advisories-live]
               [--cache-dir DIR [--resume] [--incremental [--full-every DAYS]]] [--max-requests N] [--reserve N] [--priority a,b]
-              [--merge-into graph.json --orgs a,b [--merge-force]]
+              [--merge-into graph.json --orgs a,b [--merge-force]] [--stats-out stats.json]
   gop enrich  --graph graph.json [--oidc-trust <file|dir>[,...]] [--cartography export.json] [--poutine report.json]
               [--advisories <zip|dir> | --advisories-live] --out graph2.json
   gop advisories update [--out PATH]
@@ -359,6 +359,8 @@ func (a *app) cmdCollect(args []string) error {
 		"(their facts are replaced, every other org's are kept); the file is only read")
 	mergeForce := fs.Bool("merge-force", false, "with --merge-into, merge graphs collected in different token modes "+
 		"(one token could read the enterprise and the other could not); not supported")
+	statsOut := fs.String("stats-out", "", "write the run's request accounting per endpoint family (requests sent, 2xx, 304, "+
+		"resumed, replayed, errors by status, retries, GraphQL points) as JSON to this file; also written for a partial graph")
 	verbose := fs.Bool("verbose", false, "log every per-repository not-visible error (for example collaborators the token "+
 		"cannot list) instead of one summary line per org (or set GOP_VERBOSE=1)")
 	var trusts trustFlag
@@ -431,6 +433,8 @@ func (a *app) cmdCollect(args []string) error {
 		Verbose:          *verbose || envTrue(a.getenv("GOP_VERBOSE")),
 		Logf:             func(format string, args ...any) { fmt.Fprintf(a.stderr, "gop collect: "+format+"\n", args...) },
 	}
+	var stats *collect.RequestStats
+	cfg.Stats = func(s collect.RequestStats) { stats = &s }
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 	g, err := a.collect(ctx, cfg)
@@ -463,6 +467,9 @@ func (a *app) cmdCollect(args []string) error {
 	if base != nil {
 		fmt.Fprintf(a.stderr, "gop collect: merged %s into %s, wrote %s\n", strings.Join(splitList(*orgs), ", "), *mergeInto, *out)
 	}
+	if err := a.reportStats(stats, *statsOut); err != nil {
+		return err
+	}
 	if partial == nil {
 		return nil
 	}
@@ -472,6 +479,26 @@ func (a *app) cmdCollect(args []string) error {
 	}
 	return codeError{exitPartial, errors.New(cr.redact(fmt.Sprintf("stopped early (%s): wrote a partial graph to %s; %s: %v",
 		partial.Reason, *out, next, partial.Err)))}
+}
+
+// reportStats prints the end-of-run request table to stderr and, with
+// --stats-out, writes the full accounting as JSON.
+func (a *app) reportStats(s *collect.RequestStats, path string) error {
+	if s == nil || (s.Total.Sent == 0 && len(s.Endpoints) == 0) {
+		return nil
+	}
+	fmt.Fprintf(a.stderr, "gop collect: requests by endpoint (%d sent, %d endpoints):\n", s.Total.Sent, len(s.Endpoints))
+	if err := collect.WriteStatsTable(a.stderr, *s); err != nil {
+		return err
+	}
+	if path == "" {
+		return nil
+	}
+	return a.writeFile(path, func(w io.Writer) error {
+		enc := json.NewEncoder(w)
+		enc.SetIndent("", "  ")
+		return enc.Encode(s)
+	})
 }
 
 // loadMergeBase reads the --merge-into graph, or returns nil when path is

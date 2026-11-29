@@ -182,7 +182,7 @@ func (k *collector) resolveRefs(ctx context.Context) error {
 			ts[i] = targets[key]
 		}
 		var data map[string]*gqlRefAlias
-		gerrs, err := k.c.GraphQL(withAliasPlan(ctx, refsPlan(ts)), refBatchQuery(len(ts)), refBatchVars(ts), &data)
+		gerrs, err := k.c.GraphQL(withGraphQLKind(withAliasPlan(ctx, refsPlan(ts)), "refs"), refBatchQuery(len(ts)), refBatchVars(ts), &data)
 		if err != nil {
 			if ctx.Err() != nil {
 				return ctx.Err()
