@@ -1,0 +1,28 @@
+nodes 28429
+edges 32675
+coverage 6538
+coverage not org owner 6536
+agent workflows 254
+agent outsiders 57
+agent dangerous mode 61
+edge CAN_ASSUME 1
+edge CAN_MERGE_VIA_BOT 2
+edge CAN_PUSH 12934
+edge CAN_TRIGGER 57
+edge DEFINED_IN 10980
+edge EXECUTES_WITH 2590
+edge MEMBER_OF 191
+edge RESOLVES_TO 5
+edge USES 5915
+node action_ref 6
+node cloud_target 1
+node enterprise 1
+node external 1
+node identity 165
+node oidc 935
+node org 40
+node org_members 40
+node repo 14629
+node runner 1
+node secret 1630
+node workflow 10980

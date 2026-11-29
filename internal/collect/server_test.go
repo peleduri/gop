@@ -203,6 +203,16 @@ type fakeGitHub struct {
 	// envs serves deployment environments (environments_test.go); nil
 	// answers every repo with no environments.
 	envs *fakeEnvs
+
+	// The scaled fake (scale_test.go): endpoints counts requests per
+	// endpoint template when non-nil; rateHeaders adds X-RateLimit headers;
+	// noRecord skips recording request bodies and refs, which grow with
+	// every request; scaleRepos and scaleExtra index the fixture.
+	endpoints   map[string]int
+	rateHeaders bool
+	noRecord    bool
+	scaleRepos  map[string]scaleRepo
+	scaleExtra  map[string]map[string]string
 }
 
 // fakeStamp is the pushed_at and updated_at of every listed fixture repo.
@@ -265,6 +275,15 @@ func (f *fakeGitHub) handle(w http.ResponseWriter, r *http.Request) {
 	f.requests++
 	interrupted := f.cancelAfter > 0 && f.requests > f.cancelAfter
 	etags, latency := f.etags, f.latency
+	if f.rateHeaders {
+		w.Header().Set("X-RateLimit-Limit", "5000")
+		w.Header().Set("X-RateLimit-Remaining", strconv.Itoa(5000-f.requests%4000))
+		w.Header().Set("X-RateLimit-Reset", strconv.FormatInt(time.Now().Add(time.Hour).Unix(), 10))
+		w.Header().Set("X-RateLimit-Resource", "core")
+	}
+	if f.endpoints != nil && r.URL.Path != "/graphql" {
+		f.endpoints[scaleEndpoint(r.Method, r.URL.Path, "")]++
+	}
 	f.mu.Unlock()
 	if latency > 0 {
 		time.Sleep(latency)
@@ -281,8 +300,17 @@ func (f *fakeGitHub) handle(w http.ResponseWriter, r *http.Request) {
 			body, _ := io.ReadAll(r.Body)
 			r.Body = io.NopCloser(strings.NewReader(string(body)))
 			f.mu.Lock()
-			f.gqlAll = append(f.gqlAll, string(body))
-			f.gqlAt = append(f.gqlAt, f.requests)
+			if !f.noRecord {
+				f.gqlAll = append(f.gqlAll, string(body))
+				f.gqlAt = append(f.gqlAt, f.requests)
+			}
+			if f.endpoints != nil {
+				var req struct {
+					Query string `json:"query"`
+				}
+				_ = json.Unmarshal(body, &req)
+				f.endpoints[scaleEndpoint(r.Method, r.URL.Path, req.Query)]++
+			}
 			f.mu.Unlock()
 		}
 		f.serve(w, r)
@@ -339,7 +367,7 @@ func (f *fakeGitHub) serve(w http.ResponseWriter, r *http.Request) {
 	if fail {
 		f.failures[r.URL.Path]--
 	}
-	if ref := r.URL.Query().Get("ref"); ref != "" {
+	if ref := r.URL.Query().Get("ref"); ref != "" && !f.noRecord {
 		f.refs = append(f.refs, ref)
 	}
 	f.mu.Unlock()
@@ -539,11 +567,19 @@ func (f *fakeGitHub) collaborators(w http.ResponseWriter, r *http.Request, full 
 // entries, and 404 for an unknown repo.
 func (f *fakeGitHub) collabLookup(full string) ([]json.RawMessage, int) {
 	owner, name, _ := strings.Cut(full, "/")
-	for _, o := range f.fx.Orgs {
+	orgs, one := f.fx.Orgs, f.scaleRepos[full] // one: the scaled fake's index
+	if one.raw != nil {
+		orgs = orgs[one.org : one.org+1]
+	}
+	for _, o := range orgs {
 		if o.Login != owner {
 			continue
 		}
-		for _, raw := range o.Repos {
+		repos := o.Repos
+		if one.raw != nil {
+			repos = []json.RawMessage{one.raw}
+		}
+		for _, raw := range repos {
 			var m struct {
 				Name          string            `json:"name"`
 				Collaborators []json.RawMessage `json:"collaborators"`
@@ -723,11 +759,19 @@ type fixtureRepoFlags struct {
 }
 
 func (f *fakeGitHub) fixtureRepo(owner, repo string) (fixtureRepoFlags, bool) {
-	for _, o := range f.fx.Orgs {
+	orgs, one := f.fx.Orgs, f.scaleRepos[owner+"/"+repo] // one: the scaled fake's index
+	if one.raw != nil {
+		orgs = orgs[one.org : one.org+1]
+	}
+	for _, o := range orgs {
 		if o.Login != owner {
 			continue
 		}
-		for _, raw := range o.Repos {
+		repos := o.Repos
+		if one.raw != nil {
+			repos = []json.RawMessage{one.raw}
+		}
+		for _, raw := range repos {
 			var m fixtureRepoFlags
 			_ = json.Unmarshal(raw, &m)
 			if m.Name == repo {
@@ -791,6 +835,9 @@ func (f *fakeGitHub) contents(w http.ResponseWriter, r *http.Request) {
 
 // extraFor returns the extraWorkflows planted in owner/repo.
 func (f *fakeGitHub) extraFor(owner, repo string) map[string]string {
+	if f.scaleExtra != nil {
+		return f.scaleExtra[owner+"/"+repo]
+	}
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	extra := map[string]string{}
@@ -868,13 +915,15 @@ func (f *fakeGitHub) objects(w http.ResponseWriter, body, q string, vars map[str
 		}
 	}
 	f.mu.Lock()
-	f.batchSizes = append(f.batchSizes, len(aliases))
-	f.gqlBodies = append(f.gqlBodies, body)
 	limit := f.limitAbove
-	for _, a := range aliases {
-		for _, o := range a.objs {
-			if ref, _, _ := strings.Cut(o[1], ":"); ref != "HEAD" {
-				f.refs = append(f.refs, ref)
+	if !f.noRecord {
+		f.batchSizes = append(f.batchSizes, len(aliases))
+		f.gqlBodies = append(f.gqlBodies, body)
+		for _, a := range aliases {
+			for _, o := range a.objs {
+				if ref, _, _ := strings.Cut(o[1], ":"); ref != "HEAD" {
+					f.refs = append(f.refs, ref)
+				}
 			}
 		}
 	}

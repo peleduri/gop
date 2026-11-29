@@ -68,7 +68,7 @@ type Options struct {
 	Seed        int64
 	Orgs        int
 	ReposPerOrg int
-	Size        string // small (default) | medium | large
+	Size        string // small (default) | medium | large | xl
 }
 
 // Size presets.
@@ -76,6 +76,10 @@ const (
 	SizeSmall  = "small"  // 7 orgs, about 65 repos
 	SizeMedium = "medium" // 20 orgs, about 1,000 repos
 	SizeLarge  = "large"  // 60 orgs, about 10,000 repos
+	// SizeXL is the extra-large enterprise shape (xl.go): 40 orgs, about
+	// 15,000 repos, about 250 AI agent workflows and about 6,500 coverage
+	// entries, most of them per-repo gaps on orgs the token does not own.
+	SizeXL = "xl"
 )
 
 // Preset returns the org and repos-per-org counts for a size name.
@@ -87,6 +91,8 @@ func Preset(size string) (orgs, reposPerOrg int, ok bool) {
 		return 20, 50, true
 	case SizeLarge:
 		return 60, 167, true
+	case SizeXL:
+		return 40, 375, true
 	}
 	return 0, 0, false
 }
@@ -169,6 +175,8 @@ type gen struct {
 	nodes map[string]graph.Node
 	edges map[string]graph.Edge
 	rng   *rand.Rand
+	// coverage is appended after the fixed planted entries (xl only).
+	coverage []graph.Coverage
 }
 
 func src(rule string) string { return "demo:" + rule }
@@ -342,6 +350,9 @@ func Generate(opts Options) *graph.Graph {
 		}
 	}
 	g.owners(orgNames, repos)
+	if opts.Size == SizeXL {
+		g.xl(seed, orgNames, repos)
+	}
 	return g.graph()
 }
 
@@ -779,6 +790,7 @@ func (g *gen) graph() *graph.Graph {
 				NeedsFix: "confirm by hand: read " + MergeScript + " and the pull_request types of ai-review.yml"},
 		},
 	}
+	out.Coverage = append(out.Coverage, g.coverage...)
 	for _, n := range g.nodes {
 		out.Nodes = append(out.Nodes, n)
 	}

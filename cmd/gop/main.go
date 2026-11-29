@@ -63,7 +63,7 @@ Usage:
   gop advisories update [--out PATH]
   gop doctor  --enterprise <slug> [--github-url URL] [--orgs a,b] [--format text|json]
               [--app-id N --app-key-file PATH [--parallel N]]
-  gop demo    [--size small|medium|large] [--seed N] [--out graph.json] [--indent]
+  gop demo    [--size small|medium|large|xl] [--seed N] [--out graph.json] [--indent]
   gop serve   --graph graph.json | --demo  [--baseline old.json]
   gop report  --graph graph.json | --demo  --out report.html [--format html|md|json] [--top N] [--rows N]
               [--previous old.json] [--owner-threshold N]
@@ -647,7 +647,7 @@ func (a *app) loadGraph(cmd, path string, useDemo bool) (*graph.Graph, error) {
 
 func (a *app) cmdDemo(args []string) error {
 	fs := a.flags("demo")
-	size := fs.String("size", demo.SizeSmall, "small (7 orgs, ~65 repos), medium (20 orgs, ~1,000 repos) or large (60 orgs, ~10,000 repos)")
+	size := fs.String("size", demo.SizeSmall, "small (7 orgs, ~65 repos), medium (20 orgs, ~1,000 repos), large (60 orgs, ~10,000 repos) or xl (40 orgs, ~15,000 repos, ~250 agent workflows, ~6,500 coverage gaps)")
 	seed := fs.Int64("seed", 1, "seed for the generated filler; the planted paths are the same for every seed")
 	out := fs.String("out", "-", `path to write graph.json ("-" for stdout; a path ending in .gz is gzip-compressed)`)
 	indent := indentFlag(fs)
@@ -655,7 +655,7 @@ func (a *app) cmdDemo(args []string) error {
 		return err
 	}
 	if _, _, ok := demo.Preset(*size); !ok || *size == "" {
-		return usagef("demo: --size must be small, medium or large, got %q", *size)
+		return usagef("demo: --size must be small, medium, large or xl, got %q", *size)
 	}
 	if strings.TrimSpace(*out) == "" {
 		return usagef("demo: --out is required")
