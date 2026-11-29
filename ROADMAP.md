@@ -31,11 +31,23 @@ Finding AI coding agents that run in CI with secrets and write tokens, and who c
 - Tighten the bot self-merge and review-bypass findings with more of the settings GitHub exposes.
 - Use the "I ran gop" and "False positive or false negative" reports to tune the rules; every rule change keeps a documented evidence level.
 
-### 3. More of the control graph
+### 3. Who can read, run and publish code
+
+gop stays on GitHub and goes deeper there before it reads anything else. The goal is to answer, for every repo, who and what can read the code, make it run where it holds secrets, and publish it as a package, people and non-human identities alike. The first outside source is npm, read from a file the user supplies, so gop stays read-only and needs no new credential.
+
+- App reach: which GitHub Apps can read or write each repo, split by in-house, vendor and personally owned ([#247](https://github.com/peleduri/gop/issues/247)).
+- Secret reach: for each org, repo and environment secret (names only, never values), who can make code run that reads it, through which workflows and triggers ([#248](https://github.com/peleduri/gop/issues/248)).
+- Non-human identity inventory: deploy keys, fine-grained personal access tokens and machine users, with their push reach, next to the Apps from #247 ([#249](https://github.com/peleduri/gop/issues/249)).
+- Linked identities and the Copilot coding agent policy: pushers with no company identity behind them, and where the coding agent may run ([#250](https://github.com/peleduri/gop/issues/250)).
+- Publish paths: a `CAN_PUBLISH` edge for workflows that can publish a package (npm, PyPI, containers), so an outsider-triggered workflow that can reach a publish step is a finding ([#251](https://github.com/peleduri/gop/issues/251)).
+- npm trusted publishers as a supplied file, joined to publish paths ([#252](https://github.com/peleduri/gop/issues/252)).
+- Later: an access review pack, with access ranked by real reach and exported as evidence for periodic reviews ([#253](https://github.com/peleduri/gop/issues/253)).
+
+### 4. More of the control graph
 
 - Enterprise audit log collection, so more facts carry `audit` evidence.
 
-### 4. Distribution
+### 5. Distribution
 
 Make gop easy to install and verify wherever people already work, with every channel carrying the same signed build.
 
@@ -44,7 +56,7 @@ Make gop easy to install and verify wherever people already work, with every cha
 - Listings in AI assistant plugin directories and marketplaces (the plugin icon and Cursor logo they ask for are in place).
 - See [docs/maintainers.md](docs/maintainers.md#ai-assistant-distribution) for the state of each channel.
 
-### 5. Project health
+### 6. Project health
 
 - Grow the maintainer group beyond one person, with maintainers from more than one organization ([MAINTAINERS.md](MAINTAINERS.md#becoming-a-maintainer)).
 - Collect adopters ([ADOPTERS.md](ADOPTERS.md)).
@@ -55,3 +67,5 @@ Make gop easy to install and verify wherever people already work, with every cha
 ## Not planned
 
 These would break gop's design rules and are out of scope: write calls to GitHub (gop only reads and recommends), telemetry or a hosted service that receives your graph, and posture checklists that duplicate what tools such as OpenSSF Scorecard already do ([docs/compare.md](docs/compare.md)).
+
+These are outside gop's focus on GitHub, so other tools cover them better: GitLab, Kubernetes and Argo CD, live cloud IAM ([Cartography](docs/cartography.md) covers it), advisory reachability, anomaly detection on the audit log, compliance-framework reports and cost dashboards.
