@@ -50,8 +50,11 @@ type teamState struct {
 //
 // Team nodes are "team:<org>/<slug>" identities. Nesting becomes child
 // -MEMBER_OF-> parent, and a repo grant with push becomes team -CAN_PUSH-> repo
-// (via=team). Members are fetched only for teams that hold a push grant or sit
-// below one, so the cost is 1 + N (repos) + M (members) requests per org.
+// (via=team). Members are used only for teams that hold a push grant or sit
+// below one. Repositories and members come from batched GraphQL queries
+// (teamsbatch.go), about one per DefaultBatchSize teams; a list the batch
+// could not answer is read over REST, which costs 1 + N (repos) + M
+// (members) requests per org when batching is off.
 //
 // GET /orgs/{org}/teams/{slug}/members also returns the members of child teams.
 // To keep one fact per edge, gop records only direct members: a parent's member
@@ -121,7 +124,15 @@ func (k *collector) collectTeams(ctx context.Context, o *orgState) error {
 		}
 	}
 
+	pre, err := k.prefetchTeams(ctx, o, order)
+	if err != nil {
+		return err
+	}
 	for _, slug := range order {
+		if repos, ok := pre.teamRepos(slug); ok {
+			k.applyTeamRepos(o, teams[slug], repos)
+			continue
+		}
 		if err := k.collectTeamRepos(ctx, o, teams[slug]); err != nil {
 			return err
 		}
@@ -146,6 +157,12 @@ func (k *collector) collectTeams(ctx context.Context, o *orgState) error {
 	}
 	for _, slug := range order {
 		if !need[slug] {
+			continue
+		}
+		if members, ok := pre.teamMembers(slug); ok {
+			ts := teams[slug]
+			ts.members, ts.membersOK = members, true
+			setAttr(ts.node, graph.AttrMembers, strconv.Itoa(len(members)), graph.Live)
 			continue
 		}
 		if err := k.collectTeamMembers(ctx, o, teams[slug]); err != nil {
@@ -200,6 +217,13 @@ func (k *collector) collectTeamRepos(ctx context.Context, o *orgState, ts *teamS
 			k.fixFor(err, k.ownerFix(o)))
 		return nil
 	}
+	k.applyTeamRepos(o, ts, repos)
+	return nil
+}
+
+// applyTeamRepos adds a CAN_PUSH edge for each listed repository the team
+// can push to.
+func (k *collector) applyTeamRepos(o *orgState, ts *teamState, repos []apiTeamRepo) {
 	for _, r := range repos {
 		if !r.Permissions.canPush() {
 			continue
@@ -217,7 +241,6 @@ func (k *collector) collectTeamRepos(ctx context.Context, o *orgState, ts *teamS
 			graph.AttrVia: graph.ViaTeam, attrPermission: pushRole(r.RoleName, r.Permissions),
 		})
 	}
-	return nil
 }
 
 // collectTeamMembers reads every member of a team (including child teams'

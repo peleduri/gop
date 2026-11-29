@@ -81,9 +81,14 @@ const (
 	// collaborators(first: 100).
 	estProtectionCostPerRepo = 52
 	estCollabCostPerRepo     = 1
-	headerScopes             = "X-OAuth-Scopes"
-	headerSSO                = "X-GitHub-SSO"
-	headerTokenExpiry        = "GitHub-Authentication-Token-Expiration"
+	// Teams: doctor does not count an org's teams; their repositories and
+	// members ride in batched GraphQL queries of DefaultBatchSize teams at
+	// 1 point each (one repositories and one members page per team: 51
+	// connection requests / 100). The estimate assumes one query per org.
+	estTeamQueriesPerOrg = 1
+	headerScopes         = "X-OAuth-Scopes"
+	headerSSO            = "X-GitHub-SSO"
+	headerTokenExpiry    = "GitHub-Authentication-Token-Expiration"
 )
 
 // GitHub App mode in the estimate.
@@ -910,6 +915,8 @@ func (d *doctor) estimate() {
 		e.GraphQLQueries += q
 		e.GraphQLPoints += pts
 	}
+	e.GraphQLQueries += e.Orgs * estTeamQueriesPerOrg
+	e.GraphQLPoints += e.Orgs * estTeamQueriesPerOrg
 	e.Requests += e.GraphQLQueries
 	e.Endpoints = estEndpoints(e, listPages)
 	if r.Token.Kind == KindApp {
@@ -958,6 +965,7 @@ func estEndpoints(e *DoctorEstimate, listPages int) []EndpointEstimate {
 		{Endpoint: "GET /orgs/{org}/repos", Requests: listPages},
 		{Endpoint: "graphql protection", Requests: pq, GraphQLPoints: pp},
 		{Endpoint: "graphql collaborators", Requests: cq, GraphQLPoints: cp},
+		{Endpoint: "graphql teams", Requests: e.Orgs * estTeamQueriesPerOrg, GraphQLPoints: e.Orgs * estTeamQueriesPerOrg},
 	}
 	other := e.Requests
 	for _, x := range out {
@@ -977,9 +985,9 @@ func estEndpoints(e *DoctorEstimate, listPages int) []EndpointEstimate {
 // estOrgRequests estimates one org's requests with repos repositories, as
 // estimate counts them for the whole run.
 func estOrgRequests(repos int) int {
-	// Two batched GraphQL queries per DefaultBatchSize repositories:
-	// branch protection and direct collaborators.
-	return estPerOrg + int(math.Ceil(float64(repos)/estReposPerPage)) + repos*(estPerRepo+estAvgWorkflows) +
+	// Two batched GraphQL queries per DefaultBatchSize repositories
+	// (branch protection and direct collaborators) and the team query.
+	return estPerOrg + estTeamQueriesPerOrg + int(math.Ceil(float64(repos)/estReposPerPage)) + repos*(estPerRepo+estAvgWorkflows) +
 		2*int(math.Ceil(float64(repos)/DefaultBatchSize)) + int(math.Ceil(float64(repos)*estBotScriptPct/100)) +
 		int(math.Ceil(float64(repos)*estFollowPct/100))
 }

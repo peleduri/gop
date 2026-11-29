@@ -170,6 +170,7 @@ type orgState struct {
 	outside      map[string]bool // lower login -> true for outside collaborators
 	customRoles  map[string]string
 	rolesLoaded  bool
+	rolesFailed  bool    // the custom roles could not be read
 	rest         *apiOrg // GET /orgs/{org}, read only when the enterprise is not visible
 	// collabErr is the first error listing a repository's collaborators.
 	collabErr error
@@ -240,6 +241,8 @@ type collector struct {
 	// collabOff disables batched collaborator reads after a query GitHub
 	// does not support (collabbatch.go).
 	collabOff bool
+	// teamsOff disables batched team reads the same way (teamsbatch.go).
+	teamsOff bool
 	// progressFn receives progress updates (progress.go); nil means none.
 	progressFn func(Progress)
 	// host is the GitHub host; ghes is set when it is a GitHub Enterprise
@@ -1481,6 +1484,7 @@ func (k *collector) baseRole(ctx context.Context, o *orgState, role string) stri
 			} `json:"custom_roles"`
 		}
 		if err := k.cl(o.login).GetJSON(ctx, "/orgs/"+url.PathEscape(o.login)+"/custom-repository-roles", &body); err != nil {
+			o.rolesFailed = true
 			if ctx.Err() == nil {
 				k.cover(o.node.ID, "custom_repository_roles", "could not read custom repository roles: "+err.Error(),
 					k.fixFor(err, k.ownerFix(o)))

@@ -44,7 +44,7 @@
     {
       "name": "rate limit",
       "status": "pass",
-      "detail": "collect needs about 57 REST requests, at most 25 per org; each installation has its own budget (4990 of 5000 remain on the first)"
+      "detail": "collect needs about 59 REST requests, at most 26 per org; each installation has its own budget (4990 of 5000 remain on the first)"
     }
   ],
   "orgs": [
@@ -82,15 +82,15 @@
     "repos": 6,
     "repos_rest_orgs": 2,
     "assumed_workflows_per_repo": 3,
-    "requests": 57,
+    "requests": 59,
     "rest_requests": 55,
-    "graphql_queries": 2,
-    "graphql_points": 4,
+    "graphql_queries": 4,
+    "graphql_points": 6,
     "minutes": 1,
     "rate_limit_waits": 0,
     "per_installation": true,
     "parallel": 4,
-    "max_org_requests": 25,
+    "max_org_requests": 26,
     "endpoints": [
       {
         "endpoint": "GET /repos/{owner}/{repo}/contents/{path}",
@@ -103,6 +103,11 @@
       {
         "endpoint": "GET /orgs/{org}/repos",
         "requests": 2
+      },
+      {
+        "endpoint": "graphql teams",
+        "requests": 2,
+        "graphql_points": 2
       },
       {
         "endpoint": "graphql protection",

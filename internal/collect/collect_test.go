@@ -686,15 +686,13 @@ func TestCanPushTeams(t *testing.T) {
 		if got := f.hitCount("/orgs/acme-actions/teams?per_page=100"); got != 1 {
 			t.Errorf("teams listed %d times, want 1", got)
 		}
-		if got := f.hitCount("/orgs/acme-actions/teams/readers/repos?per_page=100"); got != 1 {
-			t.Errorf("readers repos requested %d times, want 1", got)
-		}
-		// readers has no push grant and no parent with one: its members are not needed.
-		if got := f.hitCount("/orgs/acme-actions/teams/readers/members?role=all&per_page=100"); got != 0 {
-			t.Errorf("readers members requested %d times, want 0", got)
-		}
-		if got := f.hitCount("/orgs/acme-actions/teams/platform-oncall/members?role=all&per_page=100"); got != 1 {
-			t.Errorf("platform-oncall members requested %d times, want 1", got)
+		// Repositories and members of acme-actions' teams ride in batched
+		// GraphQL queries (teamsbatch.go): no REST listing per team.
+		for _, p := range []string{"readers/repos?per_page=100", "readers/members?role=all&per_page=100",
+			"platform-oncall/members?role=all&per_page=100", "platform/repos?per_page=100"} {
+			if got := f.hitCount("/orgs/acme-actions/teams/" + p); got != 0 {
+				t.Errorf("%s requested %d times over REST, want 0", p, got)
+			}
 		}
 	})
 }
