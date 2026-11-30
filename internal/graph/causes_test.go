@@ -74,7 +74,7 @@ func TestCauseGroupFoldsOwnersOfManyOrgs(t *testing.T) {
 // direct grants.
 func TestCauseGroupNeedsTheSameCause(t *testing.T) {
 	ix := NewIndex(loadCauses(t))
-	a, b := ix.reach(ix.base, "identity:admin-a"), ix.reach(ix.base, "identity:bob")
+	a, b := ix.reach(ix.baseCtl(), "identity:admin-a"), ix.reach(ix.baseCtl(), "identity:bob")
 	if !jaccardAtLeast(strings.Split(a.ConfirmedKey(), "\n"), strings.Split(b.ConfirmedKey(), "\n"), CauseJaccardTenths) {
 		t.Fatal("fixture: bob's reach should overlap admin-a's by 0.9 or more, or this test proves nothing")
 	}
@@ -84,7 +84,7 @@ func TestCauseGroupNeedsTheSameCause(t *testing.T) {
 	if c := ix.causeOf("identity:bob", b); c != "" {
 		t.Errorf("bob cause = %q, want none (direct grants)", c)
 	}
-	if c := ix.causeOf("identity:alice", ix.reach(ix.base, "identity:alice")); c != "team:acme-o01/dev" {
+	if c := ix.causeOf("identity:alice", ix.reach(ix.baseCtl(), "identity:alice")); c != "team:acme-o01/dev" {
 		t.Errorf("alice cause = %q, want her team", c)
 	}
 }

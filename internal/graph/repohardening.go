@@ -175,7 +175,7 @@ func (ix *Index) HopNote(h Hop) string {
 	if h.Reverse || (h.Kind != CanPush && h.Kind != CanMergeViaBot) {
 		return ""
 	}
-	n, ok := ix.nodes[h.To]
+	n, ok := ix.Node(h.To)
 	if !ok || n.Kind != KindRepo {
 		return ""
 	}
@@ -193,9 +193,9 @@ func (ix *Index) HopNote(h Hop) string {
 // via=ref_bypass grant.
 func (ix *Index) pushNote(h Hop, n Node) (note string, bypass bool) {
 	var e *Edge
-	for i, ed := range ix.out[h.From] {
+	for _, ed := range ix.outs(h.From) {
 		if ed.To == h.To && ed.Kind == CanPush {
-			e = &ix.out[h.From][i]
+			e = &ed
 			break
 		}
 	}
@@ -429,7 +429,7 @@ func (ix *Index) SuggestHardening(n, limit int) []HardeningSuggestion {
 		return len(out) >= limit
 	}
 	for _, repo := range ix.TopPathRepos(n) {
-		node := ix.nodes[repo]
+		node := ix.nodeAt(repo)
 		h, _ := RepoHardening(node)
 		switch {
 		case h.Protected == "false":

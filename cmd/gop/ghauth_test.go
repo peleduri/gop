@@ -38,7 +38,7 @@ func (f *fakeGH) Token(_ context.Context, host string) (string, error) {
 func newGHApp(env map[string]string, gh ghTokener, c collector) (*app, *bytes.Buffer, *bytes.Buffer) {
 	var out, errb bytes.Buffer
 	return &app{stdin: strings.NewReader(""), stdout: &out, stderr: &errb, getenv: func(k string) string { return env[k] }, collect: c,
-		serve: func(context.Context, *graph.Graph, string, mcpserver.ServerOptions) error { return nil }, gh: gh}, &out, &errb
+		serve: func(context.Context, mcpserver.Loader, string, mcpserver.ServerOptions) error { return nil }, gh: gh}, &out, &errb
 }
 
 func assertNoToken(t *testing.T, where string, texts ...string) {

@@ -231,7 +231,7 @@ var shaRe = regexp.MustCompile(`^[0-9a-f]{40}$`)
 // (any branch/tag wins), then the ref itself (40 hex = sha). Unknown is treated
 // as mutable: gop does not assume a pin it did not see.
 func (ix *Index) actionMutable(action string) bool {
-	if n, ok := ix.nodes[action]; ok {
+	if n, ok := ix.Node(action); ok {
 		switch n.Attrs[AttrRefKind] {
 		case "sha":
 			return false
@@ -240,7 +240,7 @@ func (ix *Index) actionMutable(action string) bool {
 		}
 	}
 	sawSha := false
-	for _, e := range ix.in[action] {
+	for _, e := range ix.ins(action) {
 		if e.Kind != Uses {
 			continue
 		}
@@ -305,12 +305,12 @@ func (ix *Index) RefState(action string) RefState {
 	if !ix.actionMutable(action) {
 		return RefPinned
 	}
-	n := ix.nodes[action]
+	n := ix.nodeAt(action)
 	switch refLock(n) {
 	case "unknown":
 		return RefPossiblyMutable
 	case "true":
-		for _, e := range ix.out[action] {
+		for _, e := range ix.outs(action) {
 			if e.Kind == ResolvesTo && len(ix.bypassEdges(n, e.To)) > 0 {
 				return RefMutable
 			}
@@ -329,7 +329,7 @@ func (ix *Index) MutabilityNote(action string) string {
 	if ix.RefState(action) != RefPossiblyMutable {
 		return ""
 	}
-	n := ix.nodes[action]
+	n := ix.nodeAt(action)
 	switch {
 	case refLock(n) == "true":
 		return "possibly mutable (bypass actors not visible)"
@@ -345,7 +345,7 @@ func (ix *Index) MutabilityNote(action string) string {
 func (ix *Index) bypassEdges(n Node, host string) []Edge {
 	ref := actionRef(n)
 	var out []Edge
-	for _, p := range ix.in[host] {
+	for _, p := range ix.ins(host) {
 		if p.Kind == CanPush && p.Attrs[AttrVia] == ViaRefBypass && p.Attrs[AttrRef] == ref {
 			out = append(out, p)
 		}
@@ -356,7 +356,7 @@ func (ix *Index) bypassEdges(n Node, host string) []Edge {
 // addResolves adds the control hops for one RESOLVES_TO edge of a mutable,
 // unpinned action, gated by refLock (see the rules above).
 func (ix *Index) addResolves(e Edge, add func(from, to string, e Edge, reverse, ci bool)) {
-	n := ix.nodes[e.From]
+	n := ix.nodeAt(e.From)
 	hidden := e
 	hidden.Evidence = NotVisible
 	switch refLock(n) {
@@ -378,7 +378,7 @@ func (ix *Index) addResolves(e Edge, add func(from, to string, e Edge, reverse, 
 // action's ref is locked (refLock "true"), its bypass actors are known, and no
 // ref_bypass edge applies. A pin then changes nothing.
 func (ix *Index) lockedNoBypass(e Edge) bool {
-	n := ix.nodes[e.From]
+	n := ix.nodeAt(e.From)
 	return refLock(n) == "true" && n.Attrs[AttrBypass] != "unknown" && len(ix.bypassEdges(n, e.To)) == 0
 }
 
@@ -524,7 +524,7 @@ func (ix *Index) buildControlRec(fixes []Fix, maxAuditAge time.Duration, rec fun
 func (ix *Index) control(fixes []Fix, maxAuditAge time.Duration) *controlGraph {
 	age := ix.MaxAuditAge(maxAuditAge)
 	if len(fixes) == 0 && age == ix.MaxAuditAge(0) {
-		return ix.base
+		return ix.baseCtl()
 	}
 	return ix.buildControl(fixes, age)
 }
@@ -717,7 +717,7 @@ func (ix *Index) reverseOf(cg *controlGraph) map[string][]string {
 		}
 		return rev
 	}
-	if cg != ix.base {
+	if cg != ix.baseCtl() {
 		return build()
 	}
 	ix.revOnce.Do(func() { ix.baseRev = build() })
@@ -742,7 +742,7 @@ func (ix *Index) pairReach(cg *controlGraph, from string) Result {
 // PairReach is Reach (no fixes, default audit age) restricted to what from
 // adds to the pair totals: nothing it reaches only through an org_members
 // population other than itself, which that population's own row counts.
-func (ix *Index) PairReach(from string) Result { return ix.pairReach(ix.base, from) }
+func (ix *Index) PairReach(from string) Result { return ix.pairReach(ix.baseCtl(), from) }
 
 // reachSkip is reach with a walk that never enters a node skip names.
 func (ix *Index) reachSkip(cg *controlGraph, from string, skip func(string) bool) Result {
@@ -872,7 +872,7 @@ func (ix *Index) PinnedExposures() []PinnedExposure {
 		if pe.Via != "" {
 			pe.ViaNote = ix.MutabilityNote(pe.Via)
 		}
-		for _, e := range ix.in[a] {
+		for _, e := range ix.ins(a) {
 			if e.Kind == Uses && ix.Kind(e.From) == KindWorkflow && e.Attrs[AttrActionsLock] != LockLocked {
 				pe.Consumers++
 			}

@@ -21,7 +21,7 @@ func AdvisoryIDs(n Node) []string {
 // uses), sorted by ID.
 func (ix *Index) AdvisoryActions() []string {
 	set := map[string]bool{}
-	for id, n := range ix.nodes {
+	for id, n := range ix.allNodes() {
 		if HasAdvisory(n) {
 			set[id] = true
 		}
@@ -47,7 +47,7 @@ func (ix *Index) advisoriesOn(r Result) []string {
 			continue
 		}
 		for _, h := range p.Hops[:max(len(p.Hops)-1, 0)] {
-			if HasAdvisory(ix.nodes[h.To]) {
+			if HasAdvisory(ix.nodeAt(h.To)) {
 				set[h.To] = true
 			}
 		}
@@ -58,7 +58,7 @@ func (ix *Index) advisoriesOn(r Result) []string {
 // hasAdvisories reports whether any node carries an advisory (cached).
 func (ix *Index) hasAdvisories() bool {
 	ix.advOnce.Do(func() {
-		for _, n := range ix.nodes {
+		for _, n := range ix.allNodes() {
 			if HasAdvisory(n) {
 				ix.advAny = true
 				return
@@ -83,7 +83,7 @@ func (ix *Index) advisoryScores(cg *controlGraph) []Score {
 	var out []Score
 	for _, a := range ix.AdvisoryActions() {
 		r := Result{From: a, Paths: map[string]Path{}}
-		if HasAdvisory(ix.nodes[a]) {
+		if HasAdvisory(ix.nodeAt(a)) {
 			r = ix.reach(cg, a)
 		}
 		for _, e := range ix.LockAffectedUses(a) {

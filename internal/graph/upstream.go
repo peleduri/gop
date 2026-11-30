@@ -12,7 +12,7 @@ func (ix *Index) Upstream(target string) []string {
 		ci   bool
 	}
 	rev := map[string][]in{}
-	for from, es := range ix.base.out {
+	for from, es := range ix.baseCtl().out {
 		for _, e := range es {
 			rev[e.to] = append(rev[e.to], in{from, e.ci})
 		}

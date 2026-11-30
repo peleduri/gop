@@ -7,6 +7,15 @@ flags may change in minor releases.
 
 ## [Unreleased]
 ### Added
+- Large graphs load faster and in less memory, and `gop serve` answers at
+  once. `graph.Load` decodes the nodes and edges one at a time and shares
+  repeated strings (node IDs in from and to, kinds, evidence, source_api,
+  attrs keys); the index keeps positions into the graph instead of two
+  copies of every edge and a copy of every node, and builds the control
+  graph only for commands that ask for reach. `gop serve` answers
+  `initialize` and the tool, resource and prompt lists before the graph is
+  read; tool calls wait for the load (or fail with its error). Library:
+  `mcpserver.NewLoadingServer` and `ServeLoading`.
 - Graph files are smaller and can be compressed. gop writes graph files as
   compact JSON (about 28% smaller than before on the large demo graph;
   `--indent` on `collect`, `enrich`, `redact` and `demo` keeps the indented

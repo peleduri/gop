@@ -1,9 +1,10 @@
 package graph
 
 import (
-	"encoding/json"
 	"fmt"
 	"io"
+	"iter"
+	"math"
 	"os"
 	"sort"
 	"strings"
@@ -23,16 +24,16 @@ func Load(r io.Reader) (*Graph, error) {
 		return nil, err
 	}
 	defer func() { _ = closeZ() }()
-	var g Graph
-	dec := json.NewDecoder(r)
-	if err := dec.Decode(&g); err != nil {
+	g, err := decodeGraph(r)
+	if err != nil {
 		return nil, fmt.Errorf("graph: decode: %w", err)
 	}
 	v1 := g.Schema == SchemaV1
 	if g.Schema != SchemaVersion && !v1 {
 		return nil, fmt.Errorf("graph: unsupported schema %q (want %q or %q)", g.Schema, SchemaVersion, SchemaV1)
 	}
-	for i, e := range g.Edges {
+	for i := range g.Edges {
+		e := &g.Edges[i]
 		if e.From == "" || e.To == "" || e.Kind == "" {
 			return nil, fmt.Errorf("graph: edge %d: from, to and kind are required", i)
 		}
@@ -51,7 +52,7 @@ func Load(r io.Reader) (*Graph, error) {
 		return nil, fmt.Errorf("graph: audit_retention_days %d is negative", g.AuditRetentionDays)
 	}
 	g.Schema = SchemaVersion
-	return &g, nil
+	return g, nil
 }
 
 // LoadFile is Load on a file path (plain or gzip-compressed JSON).
@@ -65,14 +66,17 @@ func LoadFile(path string) (*Graph, error) {
 }
 
 // Index holds adjacency lookups over a Graph. It is read-only after NewIndex
-// and safe for concurrent use.
+// and safe for concurrent use. It stores positions into g.Nodes and g.Edges,
+// never copies of them, so indexing adds a few bytes per node and edge.
 type Index struct {
 	g     *Graph
-	nodes map[string]Node
-	out   map[string][]Edge
-	in    map[string][]Edge
-	base  *controlGraph // control graph with no fixes applied, default audit age
-	gates []usesGate    // actions access gate per g.Edges index; nil when no repo has actions_access
+	nodes map[string]int32   // node ID -> position in g.Nodes (the last one for a repeated ID)
+	out   map[string][]int32 // From -> positions in g.Edges, sorted by edgeLess
+	in    map[string][]int32 // To -> positions in g.Edges, sorted by edgeLess
+
+	baseOnce sync.Once
+	base     *controlGraph // control graph with no fixes applied, default audit age; see baseCtl
+	gates    []usesGate    // actions access gate per g.Edges index; nil when no repo has actions_access
 	// oidcGate maps a workflow whose OIDC edge is environment-gated to its
 	// gate note (envgate.go); nil when no edge is gated.
 	oidcGate map[string]string
@@ -110,26 +114,89 @@ func NewIndex(g *Graph) *Index {
 	if g == nil {
 		g = &Graph{Schema: SchemaVersion}
 	}
-	ix := &Index{g: g, nodes: map[string]Node{}, out: map[string][]Edge{}, in: map[string][]Edge{}}
-	for _, n := range g.Nodes {
-		ix.nodes[n.ID] = n
+	if len(g.Nodes) > math.MaxInt32 || len(g.Edges) > math.MaxInt32 {
+		panic("graph: more than 2^31 nodes or edges")
 	}
-	for _, e := range g.Edges {
-		ix.out[e.From] = append(ix.out[e.From], e)
-		ix.in[e.To] = append(ix.in[e.To], e)
+	ix := &Index{g: g, nodes: make(map[string]int32, len(g.Nodes)), out: map[string][]int32{}, in: map[string][]int32{}}
+	for i := range g.Nodes {
+		ix.nodes[g.Nodes[i].ID] = int32(i)
 	}
-	for _, m := range []map[string][]Edge{ix.out, ix.in} {
+	for i := range g.Edges {
+		e := &g.Edges[i]
+		ix.out[e.From] = append(ix.out[e.From], int32(i))
+		ix.in[e.To] = append(ix.in[e.To], int32(i))
+	}
+	less := func(es []int32) func(i, j int) bool {
+		return func(i, j int) bool { return edgeLess(&g.Edges[es[i]], &g.Edges[es[j]]) }
+	}
+	for _, m := range []map[string][]int32{ix.out, ix.in} {
 		for _, es := range m {
-			sort.SliceStable(es, func(i, j int) bool { return edgeLess(es[i], es[j]) })
+			// Positions start in g.Edges order, so a stable sort keeps
+			// equal edges in file order, as before.
+			sort.SliceStable(es, less(es))
 		}
 	}
 	ix.gates = ix.usesGates()
 	ix.oidcGate = oidcGates(g.Edges, ix.Kind)
-	ix.base = ix.buildControl(nil, ix.MaxAuditAge(0))
 	return ix
 }
 
-func edgeLess(a, b Edge) bool {
+// baseCtl is the control graph with no fixes and the default audit age,
+// built on first use: commands that only read nodes and edges never pay for
+// it.
+func (ix *Index) baseCtl() *controlGraph {
+	ix.baseOnce.Do(func() { ix.base = ix.buildControl(nil, ix.MaxAuditAge(0)) })
+	return ix.base
+}
+
+// outs yields the edges whose From is id, sorted, with their rank in that order.
+func (ix *Index) outs(id string) iter.Seq2[int, Edge] { return ix.edgesAt(ix.out[id]) }
+
+// ins yields the edges whose To is id, sorted, with their rank in that order.
+func (ix *Index) ins(id string) iter.Seq2[int, Edge] { return ix.edgesAt(ix.in[id]) }
+
+func (ix *Index) edgesAt(pos []int32) iter.Seq2[int, Edge] {
+	return func(yield func(int, Edge) bool) {
+		for k, p := range pos {
+			if !yield(k, ix.g.Edges[p]) {
+				return
+			}
+		}
+	}
+}
+
+// allNodes yields every declared node by ID (the last one for a repeated
+// ID), in map order.
+func (ix *Index) allNodes() iter.Seq2[string, Node] {
+	return func(yield func(string, Node) bool) {
+		for id, p := range ix.nodes {
+			if !yield(id, ix.g.Nodes[p]) {
+				return
+			}
+		}
+	}
+}
+
+// nodeAt is the node with this ID, or the zero Node.
+func (ix *Index) nodeAt(id string) Node {
+	if p, ok := ix.nodes[id]; ok {
+		return ix.g.Nodes[p]
+	}
+	return Node{}
+}
+
+func (ix *Index) edgeList(pos []int32) []Edge {
+	if len(pos) == 0 {
+		return nil
+	}
+	out := make([]Edge, len(pos))
+	for k, p := range pos {
+		out[k] = ix.g.Edges[p]
+	}
+	return out
+}
+
+func edgeLess(a, b *Edge) bool {
 	if a.Kind != b.Kind {
 		return a.Kind < b.Kind
 	}
@@ -146,17 +213,23 @@ func edgeLess(a, b Edge) bool {
 func (ix *Index) Graph() *Graph { return ix.g }
 
 // Node returns the node with this ID, if the graph declares it.
-func (ix *Index) Node(id string) (Node, bool) { n, ok := ix.nodes[id]; return n, ok }
+func (ix *Index) Node(id string) (Node, bool) {
+	p, ok := ix.nodes[id]
+	if !ok {
+		return Node{}, false
+	}
+	return ix.g.Nodes[p], true
+}
 
-// Out returns edges whose From is id (sorted).
-func (ix *Index) Out(id string) []Edge { return ix.out[id] }
+// Out returns edges whose From is id (sorted), as a new slice.
+func (ix *Index) Out(id string) []Edge { return ix.edgeList(ix.out[id]) }
 
-// In returns edges whose To is id (sorted).
-func (ix *Index) In(id string) []Edge { return ix.in[id] }
+// In returns edges whose To is id (sorted), as a new slice.
+func (ix *Index) In(id string) []Edge { return ix.edgeList(ix.in[id]) }
 
 // Kind returns the node's kind, or infers it from the ID prefix when the node is undeclared.
 func (ix *Index) Kind(id string) NodeKind {
-	if n, ok := ix.nodes[id]; ok && n.Kind != "" {
+	if n, ok := ix.Node(id); ok && n.Kind != "" {
 		return n.Kind
 	}
 	return KindFromID(id)
@@ -220,7 +293,7 @@ func OrgOf(id string) string {
 // ScoringPrincipals instead.
 func (ix *Index) Principals() []string {
 	set := map[string]bool{}
-	for id, n := range ix.nodes {
+	for id, n := range ix.allNodes() {
 		if isPrincipalKind(n.Kind) {
 			set[id] = true
 		}
@@ -262,7 +335,7 @@ func (ix *Index) ScoringPrincipals() []string {
 			out = append(out, p)
 			continue
 		}
-		for _, e := range ix.out[p] {
+		for _, e := range ix.outs(p) {
 			if e.Kind == CanPush || e.Kind == CanTrigger || e.Kind == CanMergeViaBot || (e.Kind == MemberOf && ix.Kind(e.To) != KindOrg) {
 				out = append(out, p)
 				break

@@ -147,7 +147,7 @@ func (ix *Index) buildFast() *fastIndex {
 	for _, e := range ix.g.Edges {
 		set[e.From], set[e.To] = true, true
 	}
-	for from, es := range ix.base.out {
+	for from, es := range ix.baseCtl().out {
 		set[from] = true
 		for _, ce := range es {
 			set[ce.to] = true
@@ -156,7 +156,7 @@ func (ix *Index) buildFast() *fastIndex {
 	for _, p := range ix.Principals() {
 		set[p] = true
 	}
-	fx := &fastIndex{ids: sortedKeys(set), num: map[string]int32{}, tagNum: map[string]int32{}, cg: ix.base}
+	fx := &fastIndex{ids: sortedKeys(set), num: map[string]int32{}, tagNum: map[string]int32{}, cg: ix.baseCtl()}
 	n := len(fx.ids)
 	fx.isRepo = make([]bool, n)
 	fx.isPop = make([]bool, n)
@@ -172,7 +172,7 @@ func (ix *Index) buildFast() *fastIndex {
 	for u, id := range fx.ids {
 		fx.start[u] = int32(len(fx.to))
 		fx.vstart[u] = int32(len(fx.vto))
-		for _, ce := range ix.base.out[id] {
+		for _, ce := range ix.baseCtl().out[id] {
 			v := fx.num[ce.to]
 			ok := Verified(ce.hop.Evidence)
 			fx.to = append(fx.to, v)

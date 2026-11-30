@@ -115,7 +115,7 @@ func runPin(t *testing.T, f *fakeGitHub, args ...string) result {
 			t.Fatal("collect must not run")
 			return nil, nil
 		},
-		serve:     func(context.Context, *graph.Graph, string, mcpserver.ServerOptions) error { return nil },
+		serve:     func(context.Context, mcpserver.Loader, string, mcpserver.ServerOptions) error { return nil },
 		apiURL:    srv.URL,
 		transport: methodGuard{t, http.DefaultTransport},
 	}

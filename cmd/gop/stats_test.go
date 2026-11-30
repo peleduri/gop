@@ -61,7 +61,7 @@ func TestGzipGraphFiles(t *testing.T) {
 	var out, errb bytes.Buffer
 	a := &app{stdin: bytes.NewReader(zb), stdout: &out, stderr: &errb, getenv: func(string) string { return "" },
 		collect: func(context.Context, collect.Config) (*graph.Graph, error) { t.Fatal("collect"); return nil, nil },
-		serve:   func(context.Context, *graph.Graph, string, mcpserver.ServerOptions) error { return nil }}
+		serve:   func(context.Context, mcpserver.Loader, string, mcpserver.ServerOptions) error { return nil }}
 	if code := a.run([]string{"report", "--graph", "-", "--format", "md", "--out", "-"}); code != exitOK || out.String() != want.stdout {
 		t.Errorf("report from gzip stdin: code %d stderr %q", code, errb.String())
 	}

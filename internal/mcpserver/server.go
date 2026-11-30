@@ -45,9 +45,17 @@ const checkAnswerableDescription = "Before you trust or give an answer, check wh
 
 // NewServerWith builds an MCP server over g. The graph is indexed once and only read.
 func NewServerWith(g *graph.Graph, version string, opts ServerOptions) *mcp.Server {
-	e := NewEngine(g)
+	return newServer(NewEngine(g), newDiffer(g, opts.Baseline), version, opts, nil)
+}
+
+// newServer registers every tool, resource and prompt over e and d. With a
+// gate, requests that read the graph wait for it to load first.
+func newServer(e *Engine, d *differ, version string, opts ServerOptions, gate *loadGate) *mcp.Server {
 	s := mcp.NewServer(&mcp.Implementation{Name: "gop", Title: Title, Version: version},
 		&mcp.ServerOptions{Instructions: serverInstructions})
+	if gate != nil {
+		s.AddReceivingMiddleware(gate.middleware)
+	}
 
 	addTool(s, "who_can_reach",
 		"List the principals (org members, users, teams, apps) that can make code run in a target "+
@@ -89,7 +97,7 @@ func NewServerWith(g *graph.Graph, version string, opts ServerOptions) *mcp.Serv
 	addTool(s, "coverage",
 		"List the facts not visible to this token (evidence not_visible) and the access that would make each visible.",
 		e.Coverage, func(o CoverageOutput) string { return o.Summary })
-	addTool(s, "diff", diffDescription, newDiffer(g, opts.Baseline).Diff, func(o DiffOutput) string { return o.Summary })
+	addTool(s, "diff", diffDescription, d.Diff, func(o DiffOutput) string { return o.Summary })
 	addFixPlanTool(s, e)
 	addAgentModelsTool(s, e)
 	addTool(s, "check_answerable", checkAnswerableDescription, e.CheckAnswerable,

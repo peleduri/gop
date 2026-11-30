@@ -9,7 +9,7 @@ import "sort"
 // as a pinned exposure.
 func (ix *Index) LockCovered(action string) bool {
 	n := 0
-	for _, e := range ix.in[action] {
+	for _, e := range ix.ins(action) {
 		if e.Kind != Uses {
 			continue
 		}
@@ -31,7 +31,7 @@ func LockAffected(e Edge) bool {
 // sorted by the using workflow.
 func (ix *Index) LockAffectedUses(action string) []Edge {
 	var out []Edge
-	for _, e := range ix.in[action] {
+	for _, e := range ix.ins(action) {
 		if LockAffected(e) {
 			out = append(out, e)
 		}
@@ -104,7 +104,7 @@ func (ix *Index) edgeRefMutable(e Edge) bool {
 	case "tag", "branch":
 		return true
 	}
-	if n, ok := ix.nodes[e.To]; ok {
+	if n, ok := ix.Node(e.To); ok {
 		return !shaRe.MatchString(actionRef(n))
 	}
 	return true

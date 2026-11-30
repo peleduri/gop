@@ -60,7 +60,7 @@ func (f PinRef) apply(fs *fixSet) { setFlag(&fs.pinned, f.Action) }
 
 func (f PinRef) edges(ix *Index) []Edge {
 	var out []Edge
-	for _, e := range ix.out[f.Action] {
+	for _, e := range ix.outs(f.Action) {
 		if e.Kind == ResolvesTo {
 			out = append(out, e)
 		}
@@ -95,7 +95,7 @@ func (f LowerDefaultPerm) edges(ix *Index) []Edge {
 	}
 	var out []Edge
 	members := ix.membersOf(f.Org)
-	for _, e := range ix.out[members] {
+	for _, e := range ix.outs(members) {
 		if e.Kind == CanPush && e.Attrs[AttrVia] == ViaDefaultPerm {
 			out = append(out, e)
 		}
@@ -117,7 +117,7 @@ func (f RestrictToken) apply(fs *fixSet) { setFlag(&fs.restricted, f.Workflow) }
 
 func (f RestrictToken) edges(ix *Index) []Edge {
 	var out []Edge
-	for _, e := range ix.out[f.Workflow] {
+	for _, e := range ix.outs(f.Workflow) {
 		if e.Kind == CanPush && e.Attrs[AttrVia] == ViaTokenWrite {
 			out = append(out, e)
 		}
@@ -139,7 +139,7 @@ func (f HardenTrigger) apply(fs *fixSet) { setFlag(&fs.hardened, f.Workflow) }
 
 func (f HardenTrigger) edges(ix *Index) []Edge {
 	var out []Edge
-	for _, e := range ix.in[f.Workflow] {
+	for _, e := range ix.ins(f.Workflow) {
 		if e.Kind == CanTrigger {
 			out = append(out, e)
 		}
@@ -203,7 +203,7 @@ func WhatIf(g *Graph, fixes []Fix) Delta { return NewIndex(g).WhatIf(fixes) }
 
 // WhatIf on a prebuilt index.
 func (ix *Index) WhatIf(fixes []Fix) Delta {
-	before, beforePairs := ix.scoresAndPairs(ix.base)
+	before, beforePairs := ix.scoresAndPairs(ix.baseCtl())
 	after, afterPairs := ix.scoresAndPairs(ix.control(fixes, 0))
 	d := Delta{Before: totalsOf(beforePairs), After: totalsOf(afterPairs), Caveats: fixCaveats(ix, fixes)}
 	for _, f := range fixes {
@@ -327,7 +327,7 @@ func (ix *Index) SuggestFixesOwners(budget, ownerThreshold int) []FixSuggestion 
 
 // Totals is the pair totals of the graph as collected (see Totals).
 func (ix *Index) Totals() Totals {
-	_, pairs := ix.scoresAndPairs(ix.base)
+	_, pairs := ix.scoresAndPairs(ix.baseCtl())
 	return totalsOf(pairs)
 }
 
@@ -335,10 +335,10 @@ func (ix *Index) Totals() Totals {
 // sorted by principal ID: the set TopPaths, WhatIf and Totals use.
 func (ix *Index) Scores() []Score { return slices.Clone(ix.baseScores()) }
 
-// baseScores is allScores(ix.base), computed once per Index: the report and
+// baseScores is allScores(ix.baseCtl()), computed once per Index: the report and
 // TopPaths read it several times. Callers must not modify it.
 func (ix *Index) baseScores() []Score {
-	ix.scoresOnce.Do(func() { ix.scores = ix.allScores(ix.base) })
+	ix.scoresOnce.Do(func() { ix.scores = ix.allScores(ix.baseCtl()) })
 	return ix.scores
 }
 
@@ -346,7 +346,7 @@ func (ix *Index) baseScores() []Score {
 // as collected: the same values as calling both, with each scoring
 // principal walked once instead of twice.
 func (ix *Index) ScoresAndTotals() ([]Score, Totals) {
-	full, pairs := ix.scoresAndPairs(ix.base)
+	full, pairs := ix.scoresAndPairs(ix.baseCtl())
 	return full, totalsOf(pairs)
 }
 

@@ -100,7 +100,7 @@ func (ix *Index) usesGate(e Edge) usesGate {
 	}
 	best := gateClosed
 	for _, h := range hosts {
-		level := ix.nodes[h].Attrs[AttrActionsAccess]
+		level := ix.nodeAt(h).Attrs[AttrActionsAccess]
 		for _, c := range consumers {
 			ok, ev := actionsAccessAllows(level, h, c)
 			switch {
@@ -120,7 +120,7 @@ func (ix *Index) usesGate(e Edge) usesGate {
 // a node carries no actions_access and so allows every consumer.
 func (ix *Index) actionHosts(action string) []string {
 	var out []string
-	for _, e := range ix.out[action] {
+	for _, e := range ix.outs(action) {
 		if e.Kind == ResolvesTo {
 			out = append(out, e.To)
 		}
@@ -141,7 +141,7 @@ func (ix *Index) consumerRepos(id string) []string {
 		return ix.actionHosts(id)
 	}
 	var out []string
-	for _, e := range ix.out[id] {
+	for _, e := range ix.outs(id) {
 		if e.Kind == DefinedIn {
 			out = append(out, e.To)
 		}

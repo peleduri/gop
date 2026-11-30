@@ -122,7 +122,7 @@ func AgentFixes(n Node) []string {
 // AgentWorkflows lists the workflow nodes with any agent signal, sorted by ID.
 func (ix *Index) AgentWorkflows() []string {
 	var out []string
-	for id, n := range ix.nodes {
+	for id, n := range ix.allNodes() {
 		if IsAgent(n) {
 			out = append(out, id)
 		}
@@ -143,7 +143,7 @@ func (ix *Index) agentExposedOn(r Result) int {
 	}
 	n := 0
 	for _, w := range r.Confirmed.Workflows {
-		if !AgentExposed(ix.nodes[w]) {
+		if !AgentExposed(ix.nodeAt(w)) {
 			continue
 		}
 		p, ok := r.Paths[w]
@@ -161,7 +161,7 @@ func (ix *Index) agentExposedOn(r Result) int {
 // pushesWithout reports whether r confirmed-reaches the repo workflow w is
 // defined in by a path that does not pass through w.
 func (ix *Index) pushesWithout(r Result, w string) bool {
-	for _, e := range ix.out[w] {
+	for _, e := range ix.outs(w) {
 		if e.Kind != DefinedIn {
 			continue
 		}
@@ -195,7 +195,7 @@ func hasHop(p Path, kind EdgeKind, to string) bool {
 // hasAgents reports whether any workflow node is AgentExposed (cached).
 func (ix *Index) hasAgents() bool {
 	ix.agentOnce.Do(func() {
-		for _, n := range ix.nodes {
+		for _, n := range ix.allNodes() {
 			if AgentExposed(n) {
 				ix.agentAny = true
 				return
