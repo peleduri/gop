@@ -42,6 +42,11 @@ type Result struct {
 	PartialReason string    `json:"partial_reason,omitempty"`
 	Errors        []Problem `json:"errors"`
 	Warnings      []Problem `json:"warnings"`
+	// ErrorCount and WarningCount are the full counts when there were more
+	// than MaxProblems errors or warnings, which Errors and Warnings then
+	// cut; 0 otherwise.
+	ErrorCount   int `json:"error_count,omitempty"`
+	WarningCount int `json:"warning_count,omitempty"`
 }
 
 // Known maps each schema version gop understands to its JSON Schema document.
@@ -81,7 +86,9 @@ func compiledFor(version string) (*compiled, error) {
 //     except an undecided CAN_ASSUME match, which carries attrs.reason instead.
 //
 // The returned error is only for a broken embedded schema; problems with the
-// graph itself are reported in the Result.
+// graph itself are reported in the Result, at most MaxProblems errors and
+// MaxProblems warnings (ErrorCount and WarningCount then give the totals).
+// ValidateReader does the same checks as a stream.
 func Validate(data []byte) (*Result, error) {
 	r := &Result{Errors: []Problem{}, Warnings: []Problem{}}
 	var doc any
@@ -108,20 +115,21 @@ func Validate(data []byte) (*Result, error) {
 	if err != nil {
 		return nil, err
 	}
-	r.Errors = append(r.Errors, c.validate(c.root, doc, "")...)
-	r.Errors = append(r.Errors, checkEndpoints(top)...)
-	r.Errors = append(r.Errors, checkSupplied(top)...)
-	r.Warnings = append(r.Warnings, checkCoverage(top)...)
-	if p, _ := top["partial"].(bool); p {
-		r.Partial = true
-		r.PartialReason, _ = top["partial_reason"].(string)
-		note := graph.PartialNote(&graph.Graph{Partial: true, PartialReason: r.PartialReason})
-		r.Warnings = append(r.Warnings, Problem{Pointer: "/partial", Message: note})
+	ck := newChecker()
+	ck.version = version
+	ck.errors.add(c.validate(c.root, doc, "")...)
+	nodes := objects(top["nodes"])
+	for i, n := range nodes {
+		ck.node(i, n)
 	}
-	sortProblems(r.Errors)
-	sortProblems(r.Warnings)
-	r.Valid = len(r.Errors) == 0
-	return r, nil
+	ck.nodesDone = true
+	for _, cv := range objects(top["coverage"]) {
+		ck.coverage(cv)
+	}
+	for i, e := range objects(top["edges"]) {
+		ck.edge(i, e)
+	}
+	return ck.result(top), nil
 }
 
 func objects(v any) []map[string]any {
@@ -129,111 +137,6 @@ func objects(v any) []map[string]any {
 	out := make([]map[string]any, len(list))
 	for i, x := range list {
 		out[i], _ = x.(map[string]any)
-	}
-	return out
-}
-
-// checkEndpoints reports edges whose from or to is not a declared node.
-func checkEndpoints(top map[string]any) []Problem {
-	ids := map[string]bool{}
-	for _, n := range objects(top["nodes"]) {
-		if id, ok := n["id"].(string); ok {
-			ids[id] = true
-		}
-	}
-	var out []Problem
-	for i, e := range objects(top["edges"]) {
-		for _, end := range []string{"from", "to"} {
-			id, ok := e[end].(string)
-			if !ok || id == "" || ids[id] {
-				continue // missing or mistyped endpoints are schema errors
-			}
-			out = append(out, Problem{
-				Pointer: fmt.Sprintf("/edges/%d/%s", i, end),
-				Message: fmt.Sprintf("edge endpoint %q is not a declared node", id),
-			})
-		}
-	}
-	return out
-}
-
-// checkSupplied reports supplied edges that do not say which file they came
-// from: every summary of a supplied path must be able to name it.
-func checkSupplied(top map[string]any) []Problem {
-	var out []Problem
-	for i, e := range objects(top["edges"]) {
-		if e["evidence"] != string(graph.Supplied) {
-			continue
-		}
-		attrs, _ := e["attrs"].(map[string]any)
-		if f, _ := attrs[graph.AttrFile].(string); f == "" {
-			out = append(out, Problem{Pointer: fmt.Sprintf("/edges/%d/attrs", i),
-				Message: "supplied edge must name the file it was read from in attrs.file"})
-		}
-		if src, _ := e["source_api"].(string); !strings.HasPrefix(src, graph.SourceSupplied) {
-			out = append(out, Problem{Pointer: fmt.Sprintf("/edges/%d/source_api", i),
-				Message: fmt.Sprintf("supplied edge must have source_api %q<file>, got %q", graph.SourceSupplied, src)})
-		}
-	}
-	return out
-}
-
-// checkCoverage warns about not_visible nodes, attributes and edges that have
-// no coverage entry for the element itself or its org. Coverage is what tells
-// the reader which access would make the fact visible.
-func checkCoverage(top map[string]any) []Problem {
-	scopes := map[string]bool{}
-	for _, c := range objects(top["coverage"]) {
-		if s, ok := c["scope"].(string); ok {
-			scopes[s] = true
-		}
-	}
-	covered := func(ids ...string) bool {
-		for _, id := range ids {
-			if id != "" && (scopes[id] || scopes[graph.OrgOf(id)] || scopes[workflowRepo(id)]) {
-				return true
-			}
-		}
-		return false
-	}
-	nv := string(graph.NotVisible)
-	var out []Problem
-	for i, n := range objects(top["nodes"]) {
-		id, _ := n["id"].(string)
-		if covered(id) {
-			continue
-		}
-		if n["evidence"] == nv {
-			out = append(out, Problem{
-				Pointer: fmt.Sprintf("/nodes/%d/evidence", i),
-				Message: fmt.Sprintf("node %q is not_visible but no coverage entry has scope %s", id, scopeHint(id)),
-			})
-		}
-		ae, _ := n["attr_evidence"].(map[string]any)
-		for _, k := range sortedKeys(ae) {
-			if ae[k] == nv {
-				out = append(out, Problem{
-					Pointer: fmt.Sprintf("/nodes/%d/attr_evidence/%s", i, escape(k)),
-					Message: fmt.Sprintf("attribute %q of %q is not_visible but no coverage entry has scope %s", k, id, scopeHint(id)),
-				})
-			}
-		}
-	}
-	for i, e := range objects(top["edges"]) {
-		if e["evidence"] != nv {
-			continue
-		}
-		if attrs, _ := e["attrs"].(map[string]any); e["kind"] == string(graph.CanAssume) && attrs[graph.AttrReason] != nil {
-			continue // an undecided match from a supplied file: the reason says why
-		}
-		from, _ := e["from"].(string)
-		to, _ := e["to"].(string)
-		if !covered(from, to) {
-			out = append(out, Problem{
-				Pointer: fmt.Sprintf("/edges/%d/evidence", i),
-				Message: fmt.Sprintf("edge %s -> %s is not_visible but no coverage entry has a scope for either end or its org", from, to),
-			})
-		}
 	}
 	return out
 }

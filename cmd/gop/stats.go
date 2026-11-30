@@ -10,16 +10,6 @@ import (
 	"github.com/peleduri/gop/internal/graph"
 )
 
-// readGraphBytes reads a graph file, gunzipped when it is compressed.
-func readGraphBytes(path string) ([]byte, error) {
-	f, err := graph.Open(path)
-	if err != nil {
-		return nil, err
-	}
-	defer func() { _ = f.Close() }()
-	return io.ReadAll(f)
-}
-
 // fileStats is graph.ComputeStats on a file.
 func fileStats(path string) (*graph.Stats, error) {
 	f, err := os.Open(path)

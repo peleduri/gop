@@ -123,7 +123,7 @@ func (c *compiled) resolve(ref string) (any, error) {
 	}
 	cur := c.root
 	for _, tok := range strings.Split(strings.TrimPrefix(ref, "#"), "/")[1:] {
-		tok = strings.NewReplacer("~1", "/", "~0", "~").Replace(tok)
+		tok = unescaper.Replace(tok)
 		m, ok := cur.(map[string]any)
 		if !ok {
 			return nil, fmt.Errorf("$ref %q does not resolve", ref)
@@ -307,9 +307,13 @@ func show(v any) string {
 }
 
 // escape encodes one JSON pointer reference token (RFC 6901).
-func escape(tok string) string {
-	return strings.NewReplacer("~", "~0", "/", "~1").Replace(tok)
-}
+func escape(tok string) string { return escaper.Replace(tok) }
+
+// Built once: a strings.Replacer is costly to build and safe to share.
+var (
+	escaper   = strings.NewReplacer("~", "~0", "/", "~1")
+	unescaper = strings.NewReplacer("~1", "/", "~0", "~")
+)
 
 func sortedKeys[V any](m map[string]V) []string {
 	keys := make([]string, 0, len(m))
