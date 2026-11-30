@@ -104,6 +104,13 @@ type fakeGitHub struct {
 	// installsDenied answers 403 for those orgs even to an owner.
 	installs       map[string][]map[string]any
 	installsDenied map[string]bool
+	// props plants repository custom property values per org login and repo
+	// name (GET /orgs/{o}/properties/values; a string or a list);
+	// propsDenied answers 403 for those orgs.
+	props       map[string]map[string]any
+	propsDenied map[string]bool
+	// propsPageMax, when set, caps the repos one properties page returns.
+	propsPageMax int
 	// secAnalysis overrides the listing's security_and_analysis per
 	// "owner/repo" (nil value: omitted, as for a token without admin).
 	secAnalysis map[string]any
@@ -416,6 +423,8 @@ func (f *fakeGitHub) serve(w http.ResponseWriter, r *http.Request) {
 		f.org(w, strings.TrimPrefix(p, "/orgs/"))
 	case strings.HasPrefix(p, "/orgs/") && strings.HasSuffix(p, "/repos"):
 		f.repos(w, r, strings.TrimSuffix(strings.TrimPrefix(p, "/orgs/"), "/repos"))
+	case strings.HasPrefix(p, "/orgs/") && strings.HasSuffix(p, "/properties/values"):
+		f.propertyValues(w, r, strings.TrimSuffix(strings.TrimPrefix(p, "/orgs/"), "/properties/values"))
 	case strings.HasPrefix(p, "/orgs/") && strings.HasSuffix(p, "/installations"):
 		f.orgInstalls(w, strings.TrimSuffix(strings.TrimPrefix(p, "/orgs/"), "/installations"))
 	case strings.HasPrefix(p, "/orgs/") && strings.HasSuffix(p, "/outside_collaborators"):

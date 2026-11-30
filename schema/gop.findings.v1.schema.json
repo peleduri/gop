@@ -124,6 +124,7 @@
         "org": {"type": "string"},
         "repo": {"type": "string"},
         "workflow": {"description": "owner/repo/path of the workflow file.", "type": "string"},
+        "owner": {"description": "The owning team of repo (graph owner_team, docs/owners.md); absent when the repo has no known owner.", "type": "object", "required": ["team", "source"], "additionalProperties": false, "properties": {"team": {"type": "string"}, "source": {"enum": ["supplied", "custom_property", "codeowners"]}}},
         "file": {"description": "Repo-relative file of the finding.", "type": "string"},
         "line": {"type": "integer"},
         "message": {"type": "string"},

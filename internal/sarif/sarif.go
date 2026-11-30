@@ -242,6 +242,21 @@ type Properties struct {
 	MemoryReaders []string `json:"memory_readers,omitempty"`
 	MemoryDirs    []string `json:"memory_dirs,omitempty"`
 	MemoryFixes   []string `json:"memory_fixes,omitempty"`
+	// OwnerTeam is the owning team of Repository (graph owner_team) and
+	// OwnerSource where it came from (supplied, custom_property or
+	// codeowners); absent when the repo has no known owner.
+	OwnerTeam   string `json:"owner_team,omitempty"`
+	OwnerSource string `json:"owner_source,omitempty"`
+}
+
+// addOwner copies the owning team of the result's repo into p.
+func addOwner(ix *graph.Index, p *Properties) {
+	if p.Repository == "" {
+		return
+	}
+	if o, ok := ix.RepoOwner("repo:" + p.Repository); ok {
+		p.OwnerTeam, p.OwnerSource = o.Team, o.Source
+	}
 }
 
 // Rules returns the rules gop reports, in ruleIndex order.
@@ -492,6 +507,9 @@ func BuildIndex(ix *graph.Index, opts Options) (*Log, error) {
 		kept = append(kept, r)
 	}
 	results = kept
+	for i := range results {
+		addOwner(ix, &results[i].Properties)
+	}
 	sortResults(results)
 	if opts.Top > 0 && len(results) > opts.Top {
 		results = results[:opts.Top]

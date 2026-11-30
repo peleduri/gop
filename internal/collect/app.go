@@ -12,6 +12,7 @@ import (
 	"encoding/pem"
 	"errors"
 	"fmt"
+	"maps"
 	"sort"
 	"strconv"
 	"strings"
@@ -41,6 +42,12 @@ var DefaultAppPermissions = map[string]string{
 	"actions":                     "read",
 	"organization_administration": "read",
 }
+
+// AppPermCustomProperties is the App permission that reads repository custom
+// property values (GET /orgs/{org}/properties/values). gop asks for it only
+// with --owner-property, and only from installations granted it, so an App
+// without it still collects and records one coverage entry per org.
+const AppPermCustomProperties = "organization_custom_properties"
 
 const (
 	// appJWTBackdate and appJWTLifetime follow GitHub's guidance: iat 60s in
@@ -149,6 +156,9 @@ type appAuth struct {
 	perms map[string]string
 	base  *Client // transport, retry settings and clock
 	jwt   *Client // JWT-authenticated, limited to /app/*
+	// optional are permissions asked for only from installations granted
+	// them (AppPermCustomProperties with --owner-property).
+	optional map[string]string
 
 	installs map[string]*appInstallation // lower account login -> installation
 	fallback *Client                     // for content reads of orgs without an installation
@@ -171,6 +181,9 @@ func newAppAuth(cfg Config, base *Client) (*appAuth, error) {
 		perms = DefaultAppPermissions
 	}
 	a := &appAuth{id: cfg.AppID, key: key, perms: perms, base: base, installs: map[string]*appInstallation{}}
+	if cfg.OwnerProperty != "" && len(cfg.AppPermissions) == 0 {
+		a.optional = map[string]string{AppPermCustomProperties: "read"}
+	}
 	a.jwt = base.WithTokenSource(appJWTSource{a})
 	a.jwt.onlyPrefix = base.base.Path + "/app/"
 	return a, nil
@@ -293,7 +306,18 @@ func (a *appAuth) mint(ctx context.Context, in *appInstallation) (string, time.T
 		Permissions map[string]string `json:"permissions"`
 	}
 	path := "/app/installations/" + strconv.FormatInt(in.id, 10) + "/access_tokens"
-	if err := a.jwt.postJSON(ctx, path, map[string]any{"permissions": a.perms}, &resp); err != nil {
+	perms := a.perms
+	for p, v := range a.optional {
+		if _, granted := in.perms[p]; !granted {
+			continue
+		}
+		if _, ok := perms[p]; ok {
+			continue
+		}
+		perms = maps.Clone(perms)
+		perms[p] = v
+	}
+	if err := a.jwt.postJSON(ctx, path, map[string]any{"permissions": perms}, &resp); err != nil {
 		return "", time.Time{}, fmt.Errorf("minting installation token for %s: %w", in.login, err)
 	}
 	if resp.Token == "" {
@@ -354,6 +378,8 @@ func appPermissionFor(path string) string {
 			return "organization_administration"
 		case "custom-repository-roles":
 			return "organization_custom_roles"
+		case "properties":
+			return AppPermCustomProperties
 		case "repos":
 			return "metadata"
 		}

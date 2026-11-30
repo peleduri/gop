@@ -36,7 +36,8 @@ not listed below cannot appear, and adding one means a new schema version.
 | `rules[]` | per SARIF rule (`GOP001`...`GOP005`, the same IDs as `gop sarif`): `id`, `name`, `confirmed`, `possible`, counts by severity |
 | `findings` | total findings |
 | `top[]` | the most severe findings (20 by default): `id`, `rule`, `severity`, `possible`, `reach_removed_pct` |
-| `top[].repository`, `top[].workflow`, `top[].org` | **only with `gop summary --names`**, sanitized and capped at 200 characters. The Action never passes `--names`. |
+| `top[].repository`, `top[].workflow`, `top[].org`, `top[].owner` | **only with `gop summary --names`**, sanitized and capped at 200 characters. The Action never passes `--names`. |
+| `owners[]` | **only with `gop summary --names`**: findings per owning team of their repo (`team`, `findings`), most first, at most 100 teams ([owners.md](owners.md)) |
 | `truncated` | `top` was cut to stay under 64 KB |
 
 A finding `id` is the first 16 hex characters of SHA-256 over the rule ID and

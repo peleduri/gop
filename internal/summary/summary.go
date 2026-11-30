@@ -11,6 +11,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"regexp"
+	"sort"
 	"strings"
 	"time"
 
@@ -65,6 +66,9 @@ type Summary struct {
 	Rules       []RuleCount  `json:"rules"`
 	Findings    int          `json:"findings"`
 	Top         []TopFinding `json:"top"`
+	// Owners counts the findings per owning team of their repo, only with
+	// Options.Names: a team name is a name.
+	Owners []OwnerCount `json:"owners,omitempty"`
 	// Truncated says Top was cut to keep the document under MaxBytes.
 	Truncated bool `json:"truncated"`
 }
@@ -185,6 +189,15 @@ type TopFinding struct {
 	Repository string `json:"repository,omitempty"`
 	Workflow   string `json:"workflow,omitempty"`
 	Org        string `json:"org,omitempty"`
+	// Owner is the owning team of the finding's repo, only with
+	// Options.Names.
+	Owner string `json:"owner,omitempty"`
+}
+
+// OwnerCount is the number of findings of one owning team.
+type OwnerCount struct {
+	Team     string `json:"team"`
+	Findings int    `json:"findings"`
 }
 
 // FindingID is the stable ID of a finding: findings.ID of the rule and its
@@ -306,7 +319,7 @@ func fromLog(g *graph.Graph, ix *graph.Index, log *sarif.Log, opts Options, top 
 	for i, r := range rules {
 		s.Rules[i] = RuleCount{ID: r.ID, Name: r.Name}
 	}
-	seen := map[string]bool{}
+	seen, owners := map[string]bool{}, map[string]int{}
 	results := log.Runs[0].Results
 	s.Findings = len(results)
 	for _, r := range results {
@@ -317,6 +330,9 @@ func fromLog(g *graph.Graph, ix *graph.Index, log *sarif.Log, opts Options, top 
 			rc.Confirmed++
 			rc.Severities.add(r.Properties.Severity)
 			s.Severities.add(r.Properties.Severity)
+		}
+		if opts.Names && r.Properties.OwnerTeam != "" {
+			owners[r.Properties.OwnerTeam]++
 		}
 		from, to := endpoints(r.Properties.Edge)
 		id := r.PartialFingerprints[findings.IDKey]
@@ -329,6 +345,7 @@ func fromLog(g *graph.Graph, ix *graph.Index, log *sarif.Log, opts Options, top 
 		if opts.Names {
 			f.Repository = name(r.Properties.Repository)
 			f.Org = name(r.Properties.Org)
+			f.Owner = name(r.Properties.OwnerTeam)
 			for _, n := range []string{from, to} {
 				if graph.KindFromID(n) == graph.KindWorkflow {
 					f.Workflow = name(strings.TrimPrefix(n, "workflow:"))
@@ -338,8 +355,33 @@ func fromLog(g *graph.Graph, ix *graph.Index, log *sarif.Log, opts Options, top 
 		}
 		s.Top = append(s.Top, f)
 	}
+	s.Owners = ownerCounts(owners)
 	return s
 }
+
+// ownerCounts lists the teams of counts, most findings first, then by name.
+func ownerCounts(counts map[string]int) []OwnerCount {
+	if len(counts) == 0 {
+		return nil
+	}
+	out := make([]OwnerCount, 0, len(counts))
+	for t, n := range counts {
+		out = append(out, OwnerCount{Team: name(t), Findings: n})
+	}
+	sort.Slice(out, func(i, j int) bool {
+		if out[i].Findings != out[j].Findings {
+			return out[i].Findings > out[j].Findings
+		}
+		return out[i].Team < out[j].Team
+	})
+	if len(out) > MaxOwners {
+		out = out[:MaxOwners]
+	}
+	return out
+}
+
+// MaxOwners caps Summary.Owners, so the document stays under MaxBytes.
+const MaxOwners = 100
 
 // name is a GitHub-written name made safe for the summary: unsafe
 // characters escaped, capped at sanitize.MaxValue runes.

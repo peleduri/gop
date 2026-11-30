@@ -65,6 +65,18 @@ flags may change in minor releases.
   `gop://graph/summary` and `gop summary` (`agent_models`, model ids only
   with `--names`) count them. Additive attrs: the graph schema is unchanged
   (`gop.graph/v2`).
+- Findings are routed to an owning team per repo: `owner_team` and
+  `owner_source` on repo nodes, from a supplied mapping file (`gop enrich
+  --owners owners.csv`, CSV or YAML `repo glob, team` lines), a repository
+  custom property (`gop collect --owner-property NAME`, one
+  `GET /orgs/{org}/properties/values` per 100 repos, one coverage entry per
+  org when it is not readable; `gop doctor --owner-property` checks it) or
+  the CODEOWNERS default rule; first match wins in `--owner-order` (default
+  `supplied,custom_property,codeowners`) and a repo none names has no
+  owner. SARIF results carry `owner_team` and `owner_source`, `gop report
+  --format json` findings carry `owner`, `gop summary
+  --names` adds `top[].owner` and per-team counts, and the HTML Issues view
+  names each issue's owner and filters by it. See docs/owners.md.
 - `gop collect` progress covers every phase of the run: each progress line
   says the phase position (`phase 5/16 workflows 1200/3000 repos`), the
   nine phases that were silent (actions access, refs, tag immutability,

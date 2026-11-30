@@ -108,10 +108,19 @@ type Finding struct {
 	PossiblePrincipals  []string `json:"possible_principals"`
 	Advisories          []string `json:"advisories,omitempty"`
 	Agent               string   `json:"agent,omitempty"`
+	// Owner is the owning team of Repo (graph owner_team, docs/owners.md),
+	// absent when the repo has no known owner.
+	Owner *FindingOwner `json:"owner,omitempty"`
 	// Status, FirstSeen and ClosedAt are set only with a previous run.
 	Status    string     `json:"status,omitempty"`
 	FirstSeen *time.Time `json:"first_seen,omitempty"`
 	ClosedAt  *time.Time `json:"closed_at,omitempty"`
+}
+
+// FindingOwner is the team a finding is routed to and where it came from.
+type FindingOwner struct {
+	Team   string `json:"team"`
+	Source string `json:"source"`
 }
 
 // FindingFix is the fix that closes a finding: its gop fix ID and the spec
@@ -177,6 +186,9 @@ func BuildFindings(g *graph.Graph, version string) (*FindingsDoc, error) {
 	seen := map[string]bool{}
 	for _, r := range log.Runs[0].Results {
 		f := findingOf(g, r, rules)
+		if o, ok := ix.RepoOwner("repo:" + f.Repo); ok && f.Repo != "" {
+			f.Owner = &FindingOwner{Team: jsName(o.Team), Source: o.Source}
+		}
 		if seen[f.ID] {
 			continue // one ID, one finding
 		}

@@ -500,6 +500,7 @@ func TestAppPermissionFor(t *testing.T) {
 		"/orgs/acme-app/teams/release/members":                    "members",
 		"/orgs/acme-app/actions/permissions/workflow":             "organization_administration",
 		"/orgs/acme-app/custom-repository-roles":                  "organization_custom_roles",
+		"/orgs/acme-app/properties/values?per_page=100":           "organization_custom_properties",
 		"/api/v3/repos/acme-app/web/contents/action.yml?ref=main": "contents",
 		"/orgs/acme-app": "",
 		"/user/42":       "",

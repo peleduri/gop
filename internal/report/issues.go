@@ -79,9 +79,12 @@ type issueRow struct {
 	// Where is the affected workflow, repo or action; Org its org; Used
 	// says how many workflows use an action ("" for others).
 	Where, WhereKind, Org, Used string
-	Why                         string // one line: what an attacker gets
-	Fixes                       []string
-	Commands                    []string
+	// Owner is the owning team of the affected repo (graph owner_team),
+	// "" when unknown or the issue is about an action used across repos.
+	Owner    string
+	Why      string // one line: what an attacker gets
+	Fixes    []string
+	Commands []string
 	// Steps is an agent issue's hop-by-hop path (the Agent paths hops),
 	// PathLink its diagram in Agent paths when it is listed there. Path is
 	// the control-graph chain of an advisory or pinned issue.
@@ -129,6 +132,7 @@ func buildIssues(ix *graph.Index, bot []botMergeRow, agentPaths []agentPath) ([]
 	var s issueSummary
 	for i := range out {
 		out[i].ID = fmt.Sprintf("is-%d", i+1)
+		out[i].Owner = issueOwner(ix, out[i])
 		keys := make([]string, len(out[i].Factors))
 		for k, f := range out[i].Factors {
 			keys[k] = f.Key
@@ -447,4 +451,35 @@ func issuesLine(s issueSummary) string {
 	}
 	return fmt.Sprintf("%s where facts gop read combine into a path to act on: %d critical, %d high, %d medium. %d confirmed, %d possible; the two are never added up.",
 		plural(s.Total, "issue", "issues"), s.Critical, s.High, s.Medium, s.Confirmed, s.Possible)
+}
+
+// issueOwner is the owning team of a workflow or repo issue's repo.
+func issueOwner(ix *graph.Index, r issueRow) string {
+	var id string
+	switch r.WhereKind {
+	case "workflow":
+		id = "workflow:" + r.Where
+	case "repo":
+		id = "repo:" + strings.TrimPrefix(r.Where, "repo:")
+	default:
+		return ""
+	}
+	o, _ := ix.RepoOwner(id)
+	return o.Team
+}
+
+// presentOwners lists the owners some row has, sorted, for the filter.
+func presentOwners(rows []issueRow) []string {
+	set := map[string]bool{}
+	for _, r := range rows {
+		if r.Owner != "" {
+			set[r.Owner] = true
+		}
+	}
+	out := make([]string, 0, len(set))
+	for o := range set {
+		out = append(out, o)
+	}
+	sort.Strings(out)
+	return out
 }

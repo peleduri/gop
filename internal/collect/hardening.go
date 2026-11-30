@@ -161,11 +161,15 @@ func (k *collector) setCodeowners(repo *graph.Node, path string, data []byte) {
 	co := ParseCodeowners(data)
 	k.codeowners[repo.ID] = co
 	setAttr(repo, graph.AttrCodeowners, path, graph.Live)
+	if co.Owner != "" {
+		setAttr(repo, graph.AttrOwnerCodeowners, co.Owner, graph.Live)
+	}
 	setAttr(repo, graph.AttrCodeownersValid, strconv.FormatBool(co.Valid), graph.Live)
 	setAttr(repo, graph.AttrCodeownersWorkflows, strconv.FormatBool(co.Workflows), graph.Live)
 }
 
-// Codeowners is what gop keeps of a CODEOWNERS file: no owner names.
+// Codeowners is what gop keeps of a CODEOWNERS file: which paths have an
+// owner, and one owner name to route findings to (Owner).
 type Codeowners struct {
 	// Valid is false when a line has syntax GitHub skips (a negation, a
 	// character range, an owner that is neither @user, @org/team nor an
@@ -175,14 +179,60 @@ type Codeowners struct {
 	// .github/workflows/ (both .yml and .yaml) names at least one owner, so a
 	// workflow change needs a code owner's review when the branch requires it.
 	Workflows bool
+	// Owner is the repo's owning team: the first team (org/team, without
+	// the @) of the last rule for every file ("*" or "**"), or else of the
+	// last rule matching .github/workflows/; the first @user when that rule
+	// names no team. Email owners are never kept. Empty when no such rule
+	// names one.
+	Owner string
 	// rules are the valid rules in file order, for Owns.
 	rules []coRule
 }
 
-// coRule is one valid CODEOWNERS line: its pattern and whether it names an owner.
+// coRule is one valid CODEOWNERS line: its pattern, whether it names an
+// owner, and the owner chosen for routing (coRule.route).
 type coRule struct {
 	pattern string
 	owned   bool
+	route   string
+}
+
+// routeOwner picks the routing owner of one rule: the first @org/team, else
+// the first @user, without the @.
+func routeOwner(owners []string) string {
+	user := ""
+	for _, o := range owners {
+		if !strings.HasPrefix(o, "@") {
+			continue // an email
+		}
+		if strings.Contains(o, "/") {
+			return o[1:]
+		}
+		if user == "" {
+			user = o[1:]
+		}
+	}
+	return user
+}
+
+// defaultOwner is Codeowners.Owner of the parsed rules.
+func defaultOwner(rules []coRule) string {
+	owner := ""
+	for _, r := range rules {
+		switch strings.TrimPrefix(r.pattern, "/") {
+		case "*", "**":
+			owner = r.route // the last matching rule wins
+		}
+	}
+	if owner != "" {
+		return owner
+	}
+	for _, r := range rules {
+		if coMatch(r.pattern, workflowProbes[0]) {
+			owner = r.route
+		}
+	}
+	return owner
 }
 
 // Owns reports whether the last rule matching path names an owner.
@@ -214,7 +264,7 @@ func ParseCodeowners(data []byte) Codeowners {
 		fields := strings.Fields(line)
 		pat := strings.ReplaceAll(fields[0], `\#`, "#")
 		ok := !strings.HasPrefix(pat, "!") && !strings.ContainsAny(pat, "[]")
-		owners := 0
+		var owners []string
 		for _, f := range fields[1:] {
 			if strings.HasPrefix(f, "#") {
 				break
@@ -223,15 +273,16 @@ func ParseCodeowners(data []byte) Codeowners {
 				ok = false
 				break
 			}
-			owners++
+			owners = append(owners, f)
 		}
 		if !ok {
 			co.Valid = false
 			continue
 		}
-		rules = append(rules, coRule{pat, owners > 0})
+		rules = append(rules, coRule{pat, len(owners) > 0, routeOwner(owners)})
 	}
 	co.rules = rules
+	co.Owner = defaultOwner(rules)
 	co.Workflows = true
 	for _, p := range workflowProbes {
 		co.Workflows = co.Workflows && co.Owns(p)
