@@ -39,8 +39,23 @@ type agentRow struct {
 	// outsiders). Stage is the deepest funnel stage it reaches (funnel.go).
 	Outsider bool
 	Stage    int
+	// Dangerous: the agent runs with its approval or sandbox removed
+	// (Tools is set). Detail: the row gets a full detail block, not only
+	// its line in the ranked table.
+	Dangerous, Detail bool
 
-	id string // workflow node ID
+	id    string // workflow node ID
+	tier  int    // rank tier, lower first (agentTier)
+	holds int    // holdsRank of what the agent job holds
+}
+
+// agentGroup is one row of the grouped table under the ranked agents: the
+// agent workflows of one agent kind that the same people can start.
+type agentGroup struct {
+	Kind, Exposure, Tone string
+	Count                int
+	// Worst is what the group's most privileged agent job holds.
+	Worst string
 }
 
 // readsByTrigger is the event text an agent reads by itself on each trigger.
@@ -56,9 +71,31 @@ var readsByTrigger = map[string]string{
 // rows kept.
 // stages[k] counts the workflows that reach funnel stage k or deeper.
 func agentRows(ix *graph.Index, limit int) (rows []agentRow, line string, more int, stages [funnelStages + 1]int) {
+	rows, line, stages = allAgentRows(ix)
+	if keep := rowsCap(len(rows), limit); keep < len(rows) {
+		more = len(rows) - keep
+		rows = rows[:keep]
+	}
+	addReach(ix, rows)
+	return rows, line, more, stages
+}
+
+// addReach walks the confirmed reach of each row that is not a name-only
+// match.
+func addReach(ix *graph.Index, rows []agentRow) {
+	for i := range rows {
+		if !rows[i].NameOnly {
+			rows[i].Reach = reachPhrase(ix.Reach(rows[i].id, graph.Options{}).Confirmed)
+		}
+	}
+}
+
+// allAgentRows is every agent workflow, ranked (agentTier, then what the
+// agent job holds, then name), without reach.
+func allAgentRows(ix *graph.Index) (rows []agentRow, line string, stages [funnelStages + 1]int) {
 	ids := ix.AgentWorkflows()
 	if len(ids) == 0 {
-		return nil, "", 0, stages
+		return nil, "", stages
 	}
 	exposedN, outsiders := 0, 0
 	for _, id := range ids {
@@ -138,6 +175,8 @@ func agentRows(ix *graph.Index, limit int) (rows []agentRow, line string, more i
 			}
 		}
 		r.Tools = strings.Join(graph.AgentUnrestricted(n), ", ")
+		r.Dangerous = r.Tools != ""
+		r.holds = holdsRank(graph.AgentImpact(n))
 		r.Fixes = graph.AgentFixes(n)
 		if graph.AgentMemoryPoisoned(n) {
 			r.Memory, r.MemoryPossible = graph.AgentMemoryNote(n), !graph.AgentMemoryConfirmed(n)
@@ -151,34 +190,169 @@ func agentRows(ix *graph.Index, limit int) (rows []agentRow, line string, more i
 			stages[k]++
 		}
 	}
-	rank := func(r agentRow) int {
-		switch {
-		case r.NameOnly:
-			return 5
-		case r.Exposed && !r.Possible:
-			return 0
-		case r.Exposed:
-			return 1
-		}
-		return map[string]int{"crit": 2, "high": 2, "med": 3, "ok": 4}[r.Tone]
-	}
-	sort.SliceStable(rows, func(i, j int) bool { return rank(rows[i]) < rank(rows[j]) })
-	if keep := rowsCap(len(rows), limit); keep < len(rows) {
-		more = len(rows) - keep
-		rows = rows[:keep]
-	}
 	for i := range rows {
-		if !rows[i].NameOnly {
-			rows[i].Reach = reachPhrase(ix.Reach(rows[i].id, graph.Options{}).Confirmed)
-		}
+		rows[i].tier = agentTier(rows[i])
 	}
+	sort.SliceStable(rows, func(i, j int) bool {
+		a, b := rows[i], rows[j]
+		if a.tier != b.tier {
+			return a.tier < b.tier
+		}
+		if a.holds != b.holds {
+			return a.holds > b.holds
+		}
+		return a.Workflow < b.Workflow
+	})
 	verb := "run"
 	if len(ids) == 1 {
 		verb = "runs"
 	}
 	line = fmt.Sprintf("%s %s an AI coding agent; %d can be started by people without push access, %d of them while the agent holds write, secrets or OIDC.",
 		plural(len(ids), "workflow", "workflows"), verb, outsiders, exposedN)
-	return rows, line, more, stages
+	return rows, line, stages
+}
+
+// Rank tiers of the agents section, most urgent first.
+const (
+	tierOutsiderDangerous = iota // confirmed outsiders can start it, and it runs with approvals off
+	tierOutsider                 // confirmed outsiders can start it
+	tierFlagged                  // possibly outsiders, or approvals off
+	tierListed                   // named users without write access
+	tierFork                     // a fork's read-only pull_request
+	tierMaintainers              // write access only
+	tierNameOnly                 // a name-only match, never ranked
+)
+
+// agentTier ranks confirmed outsider-triggerable and dangerous-mode agents
+// first. Every outsider-triggerable or dangerous-mode agent is in a tier up
+// to tierFlagged.
+func agentTier(r agentRow) int {
+	out := r.Outsider && !r.Possible
+	switch {
+	case r.NameOnly:
+		return tierNameOnly
+	case out && r.Dangerous:
+		return tierOutsiderDangerous
+	case out:
+		return tierOutsider
+	case r.Outsider || r.Dangerous:
+		return tierFlagged
+	case r.Tone == "high":
+		return tierListed
+	case r.Tone == "med":
+		return tierFork
+	}
+	return tierMaintainers
+}
+
+// holdsRank orders what an agent job holds: OIDC above secrets above a
+// write token above nothing.
+func holdsRank(imp []string) int {
+	best := 0
+	for _, x := range imp {
+		switch x {
+		case "id-token:write":
+			best = max(best, 3)
+		case "secrets":
+			best = max(best, 2)
+		default:
+			best = max(best, 1)
+		}
+	}
+	return best
+}
+
+// agentRanked is how many agents the ranked table lists by default, before
+// it grows to hold every outsider-triggerable or dangerous-mode agent.
+const agentRanked = 20
+
+// agentSection fills the AI agents in CI section: a ranked table that holds
+// every outsider-triggerable and dangerous-mode agent and at least
+// agentRanked rows (rows: Options.Rows, negative lists every agent), full
+// detail for the first top of them, the rest grouped by agent kind and who
+// can start it, and name-only matches as one count.
+func (d *data) agentSection(ix *graph.Index, rows int, top int) (stages [funnelStages + 1]int) {
+	all, line, stages := allAgentRows(ix)
+	if len(all) == 0 {
+		return stages
+	}
+	d.AgentLine, d.AgentAll = line, all
+	want := agentRanked
+	switch {
+	case rows < 0:
+		want = len(all)
+	case rows > 0 && rows < want:
+		want = rows
+	}
+	n := 0
+	for n < len(all) && !all[n].NameOnly && (n < want || all[n].tier <= tierFlagged) {
+		n++
+	}
+	ranked := make([]agentRow, n)
+	copy(ranked, all[:n])
+	addReach(ix, ranked)
+	for i := range ranked {
+		ranked[i].Detail = i < top
+	}
+	d.Agents = ranked
+	type gkey struct{ kind, exposure string }
+	by := map[gkey]*agentGroup{}
+	var order []gkey
+	worst := map[gkey]int{}
+	for _, r := range all[n:] {
+		if r.NameOnly {
+			d.AgentNameOnly++
+			continue
+		}
+		k := gkey{r.Kind, r.Exposure}
+		g := by[k]
+		if g == nil {
+			g = &agentGroup{Kind: r.Kind, Exposure: r.Exposure, Tone: r.Tone, Worst: r.Holds}
+			by[k] = g
+			order = append(order, k)
+			worst[k] = r.holds
+		}
+		g.Count++
+		if r.holds > worst[k] {
+			g.Worst, worst[k] = r.Holds, r.holds
+		}
+		if toneRank(r.Tone) < toneRank(g.Tone) {
+			g.Tone = r.Tone
+		}
+	}
+	for _, k := range order {
+		d.AgentGroups = append(d.AgentGroups, *by[k])
+	}
+	sort.SliceStable(d.AgentGroups, func(i, j int) bool {
+		a, b := d.AgentGroups[i], d.AgentGroups[j]
+		if toneRank(a.Tone) != toneRank(b.Tone) {
+			return toneRank(a.Tone) < toneRank(b.Tone)
+		}
+		if a.Count != b.Count {
+			return a.Count > b.Count
+		}
+		if a.Kind != b.Kind {
+			return a.Kind < b.Kind
+		}
+		return a.Exposure < b.Exposure
+	})
+	d.AgentsMore = len(all) - n
+	return stages
+}
+
+// toneRank orders tones, most severe first.
+func toneRank(t string) int {
+	switch t {
+	case "crit":
+		return 0
+	case "high":
+		return 1
+	case "med":
+		return 2
+	case "ok":
+		return 3
+	}
+	return 4
 }
 
 // whoList names up to three principals, then a count.

@@ -61,7 +61,14 @@ Score counts confirmed reach only. A row grouped by cause shows the range of its
 
 ## AI agents in CI
 
-4 workflows run an AI coding agent; 3 can be started by people without push access, 3 of them while the agent holds write, secrets or OIDC. An agent reads the text of whoever starts it and acts with its job's token, secrets and tools, so a prompt injection uses all of them.
+4 workflows run an AI coding agent; 3 can be started by people without push access, 3 of them while the agent holds write, secrets or OIDC. An agent reads the text of whoever starts it and acts with its job's token, secrets and tools, so a prompt injection uses all of them. Ranked below: agents people without push access can start and agents with approvals off first, then by what the agent job holds.
+
+| # | Workflow | Agent | Who can start it | Approvals off | What it holds | What it reaches |
+|---:|---|---|---|---|---|---|
+| 1 | acme-app/api/.github/workflows/claude-fix.yml | claude-code-action | outsiders: people without push access: anyone on the internet on issue\_comment | ▲ dangerously\_skip\_permissions | contents:write, id-token:write, pull-requests:write, secrets | 1 cloud role, 1 OIDC trust, 1 secret scope, 1 repo |
+| 2 | acme-app/docs/.github/workflows/claude.yml | claude-code-action | outsiders: people without push access: anyone on the internet on issue\_comment | ▲ dangerously\_skip\_permissions | contents:write, pull-requests:write, secrets | 1 secret scope, 1 repo |
+| 3 | acme-app/web/.github/workflows/ai-review.yml | claude-cli | outsiders: people without push access: anyone on the internet on pull\_request\_target | no | secrets | 1 secret scope, 1 repo |
+| 4 | acme-secure/infra/.github/workflows/codex.yml | codex-cli | maintainers: write access only | ▲ full\_auto | read-only token, no secrets | 1 repo |
 
 ### acme-app/api/.github/workflows/claude-fix.yml (claude-code-action)
 
@@ -106,7 +113,7 @@ Score counts confirmed reach only. A row grouped by cause shows the range of its
   1. Drop full\_auto: keep the agent's own approval prompts and sandbox.
   2. Scope the allowed tools to what the job needs, for example --allowedTools "Bash(gh pr comment:\*)".
 
-Agents are found by known actions and CLIs (docs/agents-in-ci.md). A name-only match is listed but never ranked. An action whose actor check gop does not know counts as possible, never as closed.
+Agents are found by known actions and CLIs (docs/agents-in-ci.md). A name-only match is counted but never ranked. An action whose actor check gop does not know counts as possible, never as closed.
 
 ## Agent paths
 

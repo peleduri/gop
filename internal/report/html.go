@@ -34,7 +34,7 @@ func evIcon(class string) string {
 // content section is server-rendered, so the report reads the same with
 // JavaScript off; the script only adds filtering and per-org views.
 // html/template escapes every value.
-var pageTmpl = template.Must(template.New("report").Funcs(template.FuncMap{"icon": evIcon, "nkind": nodeKind, "nshort": nodeShort, "ntitle": nodeTitle, "settingTitles": settingTitles, "ticks": ticks, "nshape": nodeShape}).Parse(`<!doctype html>
+var pageTmpl = template.Must(template.New("report").Funcs(template.FuncMap{"icon": evIcon, "nkind": nodeKind, "nshort": nodeShort, "ntitle": nodeTitle, "settingTitles": settingTitles, "ticks": ticks, "nshape": nodeShape, "inc": func(i int) int { return i + 1 }, "nameOnlyLine": agentNameOnlyLine}).Parse(`<!doctype html>
 <html lang="en">
 <head>
 <meta charset="utf-8">
@@ -59,7 +59,7 @@ var pageTmpl = template.Must(template.New("report").Funcs(template.FuncMap{"icon
 <nav class="rail" aria-label="Report sections"><div class="rail-in">
 <div class="rg"><a class="rg-t" href="#verdict">Overview</a><ul><li><a href="#verdict">Verdict and funnel</a></li>{{if .Banner}}<li><a href="#changes">What changed</a></li>{{end}}<li><a href="#fixes">Top fixes</a></li><li><a href="#top-risks">Top risks</a></li></ul></div>
 <div class="rg"><a class="rg-t" href="#issues">Issues{{if .IssueSum.Total}} <span class="rc">{{.IssueSum.Total}}</span>{{end}}</a></div>
-{{if or .Agents .AgentPaths}}<div class="rg"><a class="rg-t" href="#{{if .Agents}}ai-agents{{else}}agent-paths{{end}}">Agent paths</a><ul>{{if .Agents}}<li><a href="#ai-agents">AI agents in CI</a></li>{{end}}{{if .AgentPaths}}<li><a href="#agent-paths">Step through a path</a></li>{{end}}</ul></div>
+{{if or .AgentAll .AgentPaths}}<div class="rg"><a class="rg-t" href="#{{if .AgentAll}}ai-agents{{else}}agent-paths{{end}}">Agent paths</a><ul>{{if .AgentAll}}<li><a href="#ai-agents">AI agents in CI</a></li>{{end}}{{if .AgentPaths}}<li><a href="#agent-paths">Step through a path</a></li>{{end}}</ul></div>
 {{end}}{{if .BotMerge}}<div class="rg"><a class="rg-t" href="#ai-self-merge">Non-human actors</a><ul><li><a href="#ai-self-merge">AI self-merge</a></li></ul></div>
 {{end}}<div class="rg"><a class="rg-t" href="#{{if .Pinned}}pinned{{else}}top-paths{{end}}">Supply chain</a><ul>{{if .Pinned}}<li><a href="#pinned">Pinned, still reachable</a></li>{{end}}<li><a href="#top-paths">Top paths</a></li></ul></div>
 {{if or .Orgs .RepoHardening .Ownership}}<div class="rg"><a class="rg-t" href="#{{if .Orgs}}org-settings{{else if .RepoHardening}}repo-hardening{{else}}org-ownership{{end}}">Org settings</a><ul>{{if .Orgs}}<li><a href="#org-settings">Settings per org</a></li>{{end}}{{if .RepoHardening}}<li><a href="#repo-hardening">Repo hardening</a></li>{{end}}{{if .Ownership}}<li><a href="#org-ownership">Org ownership</a></li>{{end}}</ul></div>
@@ -71,7 +71,7 @@ var pageTmpl = template.Must(template.New("report").Funcs(template.FuncMap{"icon
 <section id="verdict" class="hero v-{{.Verdict}}" aria-labelledby="verdict-h">
 <h2 id="verdict-h" class="vh">Verdict</h2>
 <div class="hero-top"><p class="verdict"><span class="dot" aria-hidden="true"></span>{{.VerdictLabel}}</p>{{if .PickWho}}<p class="meta">Widest confirmed reach: <strong>{{.PickWho}}</strong></p>{{end}}</div>
-<p class="nonhuman"><span class="tag">AI agents and bots</span> {{.NonHumanLine}} {{if .Agents}}<a href="#ai-agents">AI agents</a>{{end}}{{if .BotMerge}} <a href="#ai-self-merge">AI self-merge</a>{{end}}</p>
+<p class="nonhuman"><span class="tag">AI agents and bots</span> {{.NonHumanLine}} {{if .AgentAll}}<a href="#ai-agents">AI agents</a>{{end}}{{if .BotMerge}} <a href="#ai-self-merge">AI self-merge</a>{{end}}</p>
 <p class="big">{{.Headline}}</p>
 <div class="fun" role="group" aria-labelledby="fun-h">
 <div class="fun-main"><h3 id="fun-h" class="fun-t">AI agents in CI, from exposure to what to fix</h3>
@@ -130,23 +130,43 @@ var pageTmpl = template.Must(template.New("report").Funcs(template.FuncMap{"icon
 {{end}}</tbody></table></div>
 <p class="note">Impact is the severity of confirmed reach, as in <code>gop sarif</code>, and is separate from an advisory's own severity: critical for cloud OIDC trust or a cloud role, high for secrets or self-hosted runners, medium for CI in repos. Score counts confirmed reach only; possible reach depends on at least one fact gop could not see.{{if .Ranged}} A row grouped by cause (several accounts whose reach comes mostly through the same grant) shows the range of its members' confirmed repos and orgs; its other columns are its first member's.{{end}}</p>
 {{else}}<p class="note">The graph has no principals.</p>{{end}}
-</section>{{if .Agents}}
+</section>{{if .AgentAll}}
 <section aria-labelledby="ai-agents">
 <h2 id="ai-agents">AI agents in CI</h2>
 <p class="lede">{{.AgentLine}} An agent reads the text of whoever starts it and acts with its job's token, secrets and tools, so a prompt injection uses all of them.</p>
 <p id="fun-filter" class="fun-filter" role="status" hidden><span></span> <button type="button">Show every agent workflow</button></p>
-{{range .Agents}}<div class="card agent t-{{.Tone}}" data-fs="{{.Stage}}">
-<p class="ag-h"><code>{{.Workflow}}</code> <span class="ag-k">{{if .NameOnly}}name only{{else}}{{.Kind}}{{end}}</span>{{if .Exposed}} <span class="adv">exposed: ranks first</span>{{end}}</p>
+{{if .Agents}}<p class="note">Ranked: agents people without push access can start and agents with approvals off first, then by what the agent job holds.</p>
+<div class="card flush scroll"><table class="stack agrank">
+<caption class="vh">AI agent workflows, ranked</caption>
+<thead><tr><th scope="col" class="n">#</th><th scope="col">Workflow</th><th scope="col">Agent</th><th scope="col">Who can start it</th><th scope="col">Approvals off</th><th scope="col">What it holds</th><th scope="col">What it reaches</th></tr></thead>
+<tbody>{{range $i, $r := .Agents}}<tr class="agf t-{{$r.Tone}}" data-fs="{{$r.Stage}}"><td class="n rank">{{inc $i}}</td><td><code>{{$r.Workflow}}</code></td><td data-l="Agent">{{$r.Kind}}</td><td data-l="Who can start it">{{$r.Exposure}}{{if $r.Who}}: {{if $r.Possible}}<span class="badge nv"><span aria-hidden="true">?</span> possible</span> {{end}}{{$r.Who}}{{end}}</td><td data-l="Approvals off">{{if $r.Tools}}<span aria-hidden="true">▲</span> <code>{{$r.Tools}}</code>{{else}}<span class="muted">no</span>{{end}}</td><td data-l="Holds">{{$r.Holds}}</td><td data-l="Reaches">{{$r.Reach}}</td></tr>
+{{end}}</tbody></table></div>
+{{end}}{{range .Agents}}{{if .Detail}}<div class="card agent agf t-{{.Tone}}" data-fs="{{.Stage}}">
+<p class="ag-h"><code>{{.Workflow}}</code> <span class="ag-k">{{.Kind}}</span>{{if .Exposed}} <span class="adv">exposed: ranks first</span>{{end}}</p>
 <dl class="ag">
 <dt>Who can start it</dt><dd>{{.Exposure}}{{if .Who}}: {{if .Possible}}<span class="badge nv"><span aria-hidden="true">?</span> possible</span> {{end}}{{.Who}}{{end}}{{if .Triggers}} on <code>{{.Triggers}}</code>{{end}}</dd>
-{{if not .NameOnly}}<dt>What it holds</dt><dd>{{.Holds}}</dd>
+<dt>What it holds</dt><dd>{{.Holds}}</dd>
 <dt>What it reaches</dt><dd>{{.Reach}}</dd>
 {{if or .Prompt .Reads}}<dt>Prompt injection</dt><dd>{{if .Prompt}}<code>{{.Prompt}}</code> in the prompt{{if .Reads}}; {{end}}{{end}}{{if .Reads}}reads {{.Reads}}{{end}}</dd>{{end}}
-{{if .Tools}}<dt>Approvals off</dt><dd><code>{{.Tools}}</code></dd>{{end}}{{if .Memory}}<dt>Memory across runs</dt><dd>{{if .MemoryPossible}}possible: {{end}}{{.Memory}}</dd>{{end}}{{end}}
+{{if .Tools}}<dt>Approvals off</dt><dd><code>{{.Tools}}</code></dd>{{end}}{{if .Memory}}<dt>Memory across runs</dt><dd>{{if .MemoryPossible}}possible: {{end}}{{.Memory}}</dd>{{end}}
 </dl>
 {{if .Fixes}}<ol class="ag-fix">{{range .Fixes}}<li>{{.}}</li>{{end}}</ol>{{end}}
 </div>
-{{end}}{{if .AgentsMoreLine}}<p class="note">{{.AgentsMoreLine}}</p>{{end}}<p class="note">Agents are found by known actions and CLIs (docs/agents-in-ci.md). A name-only match is listed but never ranked. An action whose actor check gop does not know counts as possible, never as closed.</p>
+{{end}}{{end}}{{if .AgentGroups}}<h3 id="ai-agents-other">Other agent workflows</h3>
+<p class="note">{{.AgentsMoreLine}}</p>
+<div class="card flush scroll"><table class="stack aggrp">
+<caption class="vh">Other AI agent workflows, grouped by agent and who can start them</caption>
+<thead><tr><th scope="col">Agent</th><th scope="col">Who can start it</th><th scope="col" class="n">Workflows</th><th scope="col">Most it holds</th></tr></thead>
+<tbody>{{range .AgentGroups}}<tr class="t-{{.Tone}}"><td>{{.Kind}}</td><td data-l="Who can start it">{{.Exposure}}</td><td class="n" data-l="Workflows">{{.Count}}</td><td data-l="Most it holds">{{.Worst}}</td></tr>
+{{end}}</tbody></table></div>
+{{end}}{{if .AgentNameOnly}}<p class="note">{{nameOnlyLine .AgentNameOnly}}</p>
+{{end}}<details class="card agall" id="agents-all"><summary>Every agent workflow ({{len .AgentAll}})</summary>
+<div class="scroll"><table class="stack agrank">
+<caption class="vh">Every AI agent workflow, ranked</caption>
+<thead><tr><th scope="col">Workflow</th><th scope="col">Agent</th><th scope="col">Who can start it</th><th scope="col">Approvals off</th><th scope="col">What it holds</th></tr></thead>
+<tbody>{{range .AgentAll}}<tr class="agf t-{{.Tone}}" data-fs="{{.Stage}}"><td><code>{{.Workflow}}</code></td><td data-l="Agent">{{if .NameOnly}}name only{{else}}{{.Kind}}{{end}}</td><td data-l="Who can start it">{{.Exposure}}</td><td data-l="Approvals off">{{if .Tools}}<span aria-hidden="true">▲</span> <code>{{.Tools}}</code>{{else}}<span class="muted">no</span>{{end}}</td><td data-l="Holds">{{if .NameOnly}}<span class="muted">not checked</span>{{else}}{{.Holds}}{{end}}</td></tr>
+{{end}}</tbody></table></div></details>
+<p class="note">Agents are found by known actions and CLIs (docs/agents-in-ci.md). A name-only match is counted but never ranked. An action whose actor check gop does not know counts as possible, never as closed.</p>
 </section>{{end}}{{if .AgentPaths}}
 <section aria-labelledby="agent-paths">
 <h2 id="agent-paths">Agent paths</h2>

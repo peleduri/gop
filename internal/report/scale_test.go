@@ -97,7 +97,7 @@ func TestRenderScale(t *testing.T) {
 			t.Errorf("%s report took %s, budget %s", format, r.wall, scaleWall)
 		}
 		out := string(r.out)
-		for _, want := range []string{"more agent workflows are not listed here", "gop report --rows 0 lists every one"} {
+		for _, want := range []string{"Other agent workflows", "grouped below by agent and who can start them", "gop report --rows 0 lists every one"} {
 			if !strings.Contains(out, want) {
 				t.Errorf("%s report: capped agents section missing %q", format, want)
 			}

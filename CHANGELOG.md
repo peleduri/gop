@@ -348,6 +348,13 @@ flags may change in minor releases.
   request per repo with default-token workflows). An org value of `write` or
   that allows approvals, or an org setting the token cannot read, keeps the
   per-repo reads; the graph and its evidence are unchanged.
+- `gop report` ranks and groups the AI agents in CI section: a ranked
+  table with every outsider-triggerable and dangerous-mode agent first (at
+  least 20 rows), full detail blocks for the first `--top` of them, the rest
+  grouped by agent kind and who can start them with counts and the most each
+  group holds, and name-only matches as one count. The HTML folds every agent
+  workflow into one list the funnel filters. The section no longer grows one
+  block per agent workflow.
 - `gop report` collapses the Coverage section into one row per org,
   reason and access that fixes it, with the facts, how many repos or other
   scopes they cover and a few examples, under a one-line count. Entries that

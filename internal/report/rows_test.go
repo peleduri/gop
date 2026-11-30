@@ -18,9 +18,12 @@ func TestRowsCapLongSections(t *testing.T) {
 	if len(all.Agents) != 30 || all.AgentsMore != 0 || all.AgentsMoreLine != "" {
 		t.Fatalf("Rows -1: %d agent rows, %d more (%q); want all 30", len(all.Agents), all.AgentsMore, all.AgentsMoreLine)
 	}
-	if len(capped.Agents) != 2 || capped.AgentsMore != 28 {
-		t.Errorf("Rows 4: %d agent rows, %d more; want 2 and 28", len(capped.Agents), capped.AgentsMore)
+	// Rows 2 keeps 2 ranked rows, or every outsider-triggerable or
+	// dangerous-mode agent when there are more of them.
+	if want := max(2, flaggedAgents(all.Agents)); len(capped.Agents) != want || capped.AgentsMore != 30-want {
+		t.Errorf("Rows 2: %d agent rows, %d more; want %d and %d", len(capped.Agents), capped.AgentsMore, want, 30-want)
 	}
+	assertAgentSums(t, capped, 30)
 	if capped.AgentLine != all.AgentLine {
 		t.Errorf("capping changed the agent counts:\n%s\n%s", capped.AgentLine, all.AgentLine)
 	}
@@ -29,8 +32,8 @@ func TestRowsCapLongSections(t *testing.T) {
 			t.Errorf("agent row %d: %s (%s), want the full list's %s (%s)", i, r.Workflow, r.Reach, w.Workflow, w.Reach)
 		}
 	}
-	if want := "28 more agent workflows are not listed here (the counts above include them): " + moreHint + "."; capped.AgentsMoreLine != want {
-		t.Errorf("AgentsMoreLine = %q, want %q", capped.AgentsMoreLine, want)
+	if want := "grouped below by agent and who can start them (the counts above include them): " + moreHint + "."; !strings.HasSuffix(capped.AgentsMoreLine, want) {
+		t.Errorf("AgentsMoreLine = %q, want it to end %q", capped.AgentsMoreLine, want)
 	}
 	if n := len(all.Pinned); n > 2 {
 		if len(capped.Pinned) != 2 || capped.PinnedMore != n-2 || capped.PinLine != all.PinLine {
@@ -69,7 +72,32 @@ func TestRowsCapLongSections(t *testing.T) {
 func TestRowsDefault(t *testing.T) {
 	g := graph.SyntheticLarge(2, graph.LargeSpec{Orgs: 6, Repos: 300, Actions: 120, Principals: 400, Agents: DefaultRows + 3, Owners: 6, OwnedOrgs: 3})
 	d := build(g, Options{Top: 10, FixBudget: 5})
-	if len(d.Agents) != DefaultRows || d.AgentsMore != 3 {
-		t.Errorf("default: %d agent rows, %d more; want %d and 3", len(d.Agents), d.AgentsMore, DefaultRows)
+	if want := max(agentRanked, flaggedAgents(d.Agents)); len(d.Agents) != want || d.AgentsMore != DefaultRows+3-want {
+		t.Errorf("default: %d agent rows, %d more; want %d and %d", len(d.Agents), d.AgentsMore, want, DefaultRows+3-want)
+	}
+	assertAgentSums(t, d, DefaultRows+3)
+}
+
+// flaggedAgents counts the outsider-triggerable or dangerous-mode rows.
+func flaggedAgents(rows []agentRow) int {
+	n := 0
+	for _, r := range rows {
+		if r.Outsider || r.Dangerous {
+			n++
+		}
+	}
+	return n
+}
+
+// assertAgentSums: the ranked table, the groups and the name-only count add
+// up to every agent workflow.
+func assertAgentSums(t *testing.T, d data, total int) {
+	t.Helper()
+	n := len(d.Agents) + d.AgentNameOnly
+	for _, g := range d.AgentGroups {
+		n += g.Count
+	}
+	if n != total || len(d.AgentAll) != total || len(d.Agents)+d.AgentsMore != total {
+		t.Errorf("agents: table %d + groups + name-only %d = %d, all %d, more %d; want %d", len(d.Agents), d.AgentNameOnly, n, len(d.AgentAll), d.AgentsMore, total)
 	}
 }

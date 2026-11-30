@@ -293,62 +293,97 @@ func principalCell(r riskRow) string {
 	return who + " (" + md(r.Advisory) + ")"
 }
 
-// writeMDAgents writes the AI agents in CI section.
+// writeMDAgents writes the AI agents in CI section: the ranked table, a
+// detail block for each of its first rows, the other agents grouped, and
+// the name-only matches as one count.
 func writeMDAgents(p func(string, ...any), d data) {
-	if len(d.Agents) == 0 {
+	if len(d.AgentAll) == 0 {
 		return
 	}
-	p("## AI agents in CI\n\n%s An agent reads the text of whoever starts it and acts with its job's token, secrets and tools, so a prompt injection uses all of them.\n\n", md(d.AgentLine))
-	for _, r := range d.Agents {
-		kind := r.Kind
-		if r.NameOnly {
-			kind = "name only"
-		}
-		p("### %s (%s)\n\n", md(r.Workflow), md(kind))
-		who := r.Exposure
-		if r.Who != "" {
-			if r.Possible {
-				who += ": ? possible: " + r.Who
+	p("## AI agents in CI\n\n%s An agent reads the text of whoever starts it and acts with its job's token, secrets and tools, so a prompt injection uses all of them.", md(d.AgentLine))
+	if len(d.Agents) > 0 {
+		p(" Ranked below: agents people without push access can start and agents with approvals off first, then by what the agent job holds.")
+	}
+	p("\n\n")
+	if len(d.Agents) > 0 {
+		p("| # | Workflow | Agent | Who can start it | Approvals off | What it holds | What it reaches |\n|---:|---|---|---|---|---|---|\n")
+		for i, r := range d.Agents {
+			tools := r.Tools
+			if tools == "" {
+				tools = "no"
 			} else {
-				who += ": " + r.Who
+				tools = "▲ " + tools
 			}
-		}
-		if r.Triggers != "" {
-			who += " on " + r.Triggers
-		}
-		p("- Who can start it: %s\n", md(who))
-		if !r.NameOnly {
-			p("- What it holds: %s\n- What it reaches: %s\n", md(r.Holds), md(r.Reach))
-			if r.Prompt != "" || r.Reads != "" {
-				var inj []string
-				if r.Prompt != "" {
-					inj = append(inj, r.Prompt+" in the prompt")
-				}
-				if r.Reads != "" {
-					inj = append(inj, "reads "+r.Reads)
-				}
-				p("- Prompt injection: %s\n", md(strings.Join(inj, "; ")))
-			}
-			if r.Tools != "" {
-				p("- Approvals off: %s\n", md(r.Tools))
-			}
-			if r.Memory != "" {
-				poss := ""
-				if r.MemoryPossible {
-					poss = "possible: "
-				}
-				p("- Memory across runs [GOP006]: %s%s\n", poss, md(r.Memory))
-			}
-			for i, f := range r.Fixes {
-				p("  %d. %s\n", i+1, md(f))
-			}
+			p("| %d | %s | %s | %s | %s | %s | %s |\n", i+1, md(r.Workflow), md(r.Kind), md(agentWho(r)), md(tools), md(r.Holds), md(r.Reach))
 		}
 		p("\n")
 	}
-	if d.AgentsMoreLine != "" {
-		p("%s\n\n", md(d.AgentsMoreLine))
+	for _, r := range d.Agents {
+		if !r.Detail {
+			continue
+		}
+		p("### %s (%s)\n\n", md(r.Workflow), md(r.Kind))
+		p("- Who can start it: %s\n", md(agentWho(r)))
+		p("- What it holds: %s\n- What it reaches: %s\n", md(r.Holds), md(r.Reach))
+		if r.Prompt != "" || r.Reads != "" {
+			var inj []string
+			if r.Prompt != "" {
+				inj = append(inj, r.Prompt+" in the prompt")
+			}
+			if r.Reads != "" {
+				inj = append(inj, "reads "+r.Reads)
+			}
+			p("- Prompt injection: %s\n", md(strings.Join(inj, "; ")))
+		}
+		if r.Tools != "" {
+			p("- Approvals off: %s\n", md(r.Tools))
+		}
+		if r.Memory != "" {
+			poss := ""
+			if r.MemoryPossible {
+				poss = "possible: "
+			}
+			p("- Memory across runs [GOP006]: %s%s\n", poss, md(r.Memory))
+		}
+		for i, f := range r.Fixes {
+			p("  %d. %s\n", i+1, md(f))
+		}
+		p("\n")
 	}
-	p("Agents are found by known actions and CLIs (docs/agents-in-ci.md). A name-only match is listed but never ranked. An action whose actor check gop does not know counts as possible, never as closed.\n\n")
+	if len(d.AgentGroups) > 0 {
+		p("### Other agent workflows\n\n%s\n\n| Agent | Who can start it | Workflows | Most it holds |\n|---|---|---:|---|\n", md(d.AgentsMoreLine))
+		for _, g := range d.AgentGroups {
+			p("| %s | %s | %s | %s |\n", md(g.Kind), md(g.Exposure), mcpserver.Num(g.Count), md(g.Worst))
+		}
+		p("\n")
+	}
+	if d.AgentNameOnly > 0 {
+		p("%s\n\n", agentNameOnlyLine(d.AgentNameOnly))
+	}
+	p("Agents are found by known actions and CLIs (docs/agents-in-ci.md). A name-only match is counted but never ranked. An action whose actor check gop does not know counts as possible, never as closed.\n\n")
+}
+
+// agentWho is who can start an agent: the exposure, the principals and the
+// triggers.
+func agentWho(r agentRow) string {
+	who := r.Exposure
+	if r.Who != "" {
+		if r.Possible {
+			who += ": ? possible: " + r.Who
+		} else {
+			who += ": " + r.Who
+		}
+	}
+	if r.Triggers != "" {
+		who += " on " + r.Triggers
+	}
+	return who
+}
+
+// agentNameOnlyLine counts the name-only matches.
+func agentNameOnlyLine(n int) string {
+	return fmt.Sprintf("%s only by name (no known agent action or CLI): not counted as %s.",
+		numPlural(n, "workflow looks like an agent", "workflows look like an agent"), pluralWord(n, "an agent", "agents"))
 }
 
 // writeMDAgentPaths writes the Agent paths list: one line per path, from who

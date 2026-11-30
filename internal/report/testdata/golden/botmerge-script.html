@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-dHtufurURCcvxnDoD38hP7kqKxTN11A/DQkENv7noLY='; style-src 'sha256-BRhosfN0DEMYUC+82vZHR+jlXkt37n44Z0Y2nxXGFew='; font-src data:; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-tCItWDGniMqD5C9uFaEV3CZM14tx2CLCH1snxN0N5Z0='; style-src 'sha256-4bUeUrsCE+68PUZpyj1QKZS+OMZjL89a7doLE8mvA0c='; font-src data:; base-uri 'none'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
 <meta name="color-scheme" content="light dark">
 <title>gop report: acme</title>
@@ -208,6 +208,7 @@ tbody tr:hover>*{background:var(--bg)}
 .rank{color:var(--muted);width:1%}
 .strong{font-weight:700}
 .who code{font-size:.85em}.grp{display:block;font-weight:600;font-size:.85rem}
+.agall{padding:0;margin:0 0 12px}.agall summary{cursor:pointer;padding:10px 16px;font-weight:600;color:var(--accent)}.agall[open] summary{border-bottom:1px solid var(--line)}.agrank tr.t-crit td:first-child{box-shadow:inset 4px 0 var(--crit-fg)}.agrank tr.t-high td:first-child{box-shadow:inset 4px 0 var(--high-fg)}
 .mem{margin-top:4px;font-size:.8rem}.mem summary{cursor:pointer;color:var(--accent)}.mem ul{margin:4px 0 0;padding-left:18px;color:var(--muted)}.mem li{margin:2px 0}
 .ownh{list-style:none;margin:0;padding:var(--s2);display:grid;gap:10px}
 .ownh li{display:grid;grid-template-columns:7em 1fr 4em;align-items:center;gap:12px;font-size:.88rem}
@@ -585,7 +586,13 @@ footer{background:none}}
 <h2 id="ai-agents">AI agents in CI</h2>
 <p class="lede">2 workflows run an AI coding agent; 1 can be started by people without push access, 1 of them while the agent holds write, secrets or OIDC. An agent reads the text of whoever starts it and acts with its job's token, secrets and tools, so a prompt injection uses all of them.</p>
 <p id="fun-filter" class="fun-filter" role="status" hidden><span></span> <button type="button">Show every agent workflow</button></p>
-<div class="card agent t-crit" data-fs="5">
+<p class="note">Ranked: agents people without push access can start and agents with approvals off first, then by what the agent job holds.</p>
+<div class="card flush scroll"><table class="stack agrank">
+<caption class="vh">AI agent workflows, ranked</caption>
+<thead><tr><th scope="col" class="n">#</th><th scope="col">Workflow</th><th scope="col">Agent</th><th scope="col">Who can start it</th><th scope="col">Approvals off</th><th scope="col">What it holds</th><th scope="col">What it reaches</th></tr></thead>
+<tbody><tr class="agf t-crit" data-fs="5"><td class="n rank">1</td><td><code>acme-app/web/.github/workflows/ai-review.yml</code></td><td data-l="Agent">claude-cli</td><td data-l="Who can start it">outsiders: people without push access: anyone on the internet</td><td data-l="Approvals off"><span class="muted">no</span></td><td data-l="Holds">secrets</td><td data-l="Reaches">1 secret scope, 1 repo</td></tr>
+</tbody></table></div>
+<div class="card agent agf t-crit" data-fs="5">
 <p class="ag-h"><code>acme-app/web/.github/workflows/ai-review.yml</code> <span class="ag-k">claude-cli</span> <span class="adv">exposed: ranks first</span></p>
 <dl class="ag">
 <dt>Who can start it</dt><dd>outsiders: people without push access: anyone on the internet on <code>issue_comment, pull_request_target</code></dd>
@@ -596,15 +603,15 @@ footer{background:none}}
 </dl>
 <ol class="ag-fix"><li>Restrict who can start it: the agent has no actor check of its own, so move it off issue_comment or pull_request_target, check the actor&#39;s repository permission in a step before the agent runs, or require approval for outside contributors (an environment with required reviewers).</li></ol>
 </div>
-<div class="card agent t-unk" data-fs="1">
-<p class="ag-h"><code>acme-app/web/.github/workflows/ai-merge.yml</code> <span class="ag-k">name only</span></p>
-<dl class="ag">
-<dt>Who can start it</dt><dd>name only: not counted as an agent</dd>
-
-</dl>
-
-</div>
-<p class="note">Agents are found by known actions and CLIs (docs/agents-in-ci.md). A name-only match is listed but never ranked. An action whose actor check gop does not know counts as possible, never as closed.</p>
+<p class="note">1 workflow looks like an agent only by name (no known agent action or CLI): not counted as an agent.</p>
+<details class="card agall" id="agents-all"><summary>Every agent workflow (2)</summary>
+<div class="scroll"><table class="stack agrank">
+<caption class="vh">Every AI agent workflow, ranked</caption>
+<thead><tr><th scope="col">Workflow</th><th scope="col">Agent</th><th scope="col">Who can start it</th><th scope="col">Approvals off</th><th scope="col">What it holds</th></tr></thead>
+<tbody><tr class="agf t-crit" data-fs="5"><td><code>acme-app/web/.github/workflows/ai-review.yml</code></td><td data-l="Agent">claude-cli</td><td data-l="Who can start it">outsiders: people without push access</td><td data-l="Approvals off"><span class="muted">no</span></td><td data-l="Holds">secrets</td></tr>
+<tr class="agf t-unk" data-fs="1"><td><code>acme-app/web/.github/workflows/ai-merge.yml</code></td><td data-l="Agent">name only</td><td data-l="Who can start it">name only: not counted as an agent</td><td data-l="Approvals off"><span class="muted">no</span></td><td data-l="Holds"><span class="muted">not checked</span></td></tr>
+</tbody></table></div></details>
+<p class="note">Agents are found by known actions and CLIs (docs/agents-in-ci.md). A name-only match is counted but never ranked. An action whose actor check gop does not know counts as possible, never as closed.</p>
 </section>
 <section aria-labelledby="agent-paths">
 <h2 id="agent-paths">Agent paths</h2>
@@ -1523,10 +1530,11 @@ if(ci===0&&!still){start();}
 "use strict";
 if(typeof document.querySelectorAll!=="function"){return;}
 var links=document.querySelectorAll("a[data-fs]"),bar=document.getElementById("fun-filter");if(!links.length||!bar){return;}
-var cards=document.querySelectorAll(".agent[data-fs]"),msg=bar.querySelector("span"),all=bar.querySelector("button");
+var cards=document.querySelectorAll(".agf[data-fs]"),msg=bar.querySelector("span"),all=bar.querySelector("button"),fold=document.getElementById("agents-all");
 function show(k,label){
-var n=0;Array.prototype.forEach.call(cards,function(c){var on=+c.getAttribute("data-fs")>=k;c.hidden=!on;if(on){n++;}});
+var n=0;Array.prototype.forEach.call(cards,function(c){var on=+c.getAttribute("data-fs")>=k;c.hidden=!on;if(on&&fold&&fold.contains(c)){n++;}});
 if(k<=1){bar.hidden=true;return;}
+if(fold){fold.open=true;}
 msg.textContent="Funnel stage "+k+": "+label+". Showing "+n+" of the agent workflows listed below.";
 bar.hidden=false;
 }

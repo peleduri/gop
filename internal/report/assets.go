@@ -215,6 +215,7 @@ tbody tr:hover>*{background:var(--bg)}
 .rank{color:var(--muted);width:1%}
 .strong{font-weight:700}
 .who code{font-size:.85em}.grp{display:block;font-weight:600;font-size:.85rem}
+.agall{padding:0;margin:0 0 12px}.agall summary{cursor:pointer;padding:10px 16px;font-weight:600;color:var(--accent)}.agall[open] summary{border-bottom:1px solid var(--line)}.agrank tr.t-crit td:first-child{box-shadow:inset 4px 0 var(--crit-fg)}.agrank tr.t-high td:first-child{box-shadow:inset 4px 0 var(--high-fg)}
 .mem{margin-top:4px;font-size:.8rem}.mem summary{cursor:pointer;color:var(--accent)}.mem ul{margin:4px 0 0;padding-left:18px;color:var(--muted)}.mem li{margin:2px 0}
 .ownh{list-style:none;margin:0;padding:var(--s2);display:grid;gap:10px}
 .ownh li{display:grid;grid-template-columns:7em 1fr 4em;align-items:center;gap:12px;font-size:.88rem}
@@ -828,10 +829,11 @@ if(ci===0&&!still){start();}
 "use strict";
 if(typeof document.querySelectorAll!=="function"){return;}
 var links=document.querySelectorAll("a[data-fs]"),bar=document.getElementById("fun-filter");if(!links.length||!bar){return;}
-var cards=document.querySelectorAll(".agent[data-fs]"),msg=bar.querySelector("span"),all=bar.querySelector("button");
+var cards=document.querySelectorAll(".agf[data-fs]"),msg=bar.querySelector("span"),all=bar.querySelector("button"),fold=document.getElementById("agents-all");
 function show(k,label){
-var n=0;Array.prototype.forEach.call(cards,function(c){var on=+c.getAttribute("data-fs")>=k;c.hidden=!on;if(on){n++;}});
+var n=0;Array.prototype.forEach.call(cards,function(c){var on=+c.getAttribute("data-fs")>=k;c.hidden=!on;if(on&&fold&&fold.contains(c)){n++;}});
 if(k<=1){bar.hidden=true;return;}
+if(fold){fold.open=true;}
 msg.textContent="Funnel stage "+k+": "+label+". Showing "+n+" of the agent workflows listed below.";
 bar.hidden=false;
 }

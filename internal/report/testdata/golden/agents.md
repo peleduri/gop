@@ -61,7 +61,14 @@ Score counts confirmed reach only.
 
 ## AI agents in CI
 
-5 workflows run an AI coding agent; 2 can be started by people without push access, 2 of them while the agent holds write, secrets or OIDC. An agent reads the text of whoever starts it and acts with its job's token, secrets and tools, so a prompt injection uses all of them.
+5 workflows run an AI coding agent; 2 can be started by people without push access, 2 of them while the agent holds write, secrets or OIDC. An agent reads the text of whoever starts it and acts with its job's token, secrets and tools, so a prompt injection uses all of them. Ranked below: agents people without push access can start and agents with approvals off first, then by what the agent job holds.
+
+| # | Workflow | Agent | Who can start it | Approvals off | What it holds | What it reaches |
+|---:|---|---|---|---|---|---|
+| 1 | acme-actions/setup/.github/workflows/codex-review.yml | codex-cli | outsiders: people without push access: members:acme-actions, members:acme-app, members:acme-legacy and 1 more on pull\_request\_target | ▲ full\_auto | pull-requests:write, secrets | 1 secret scope, 1 repo |
+| 2 | acme-app/docs/.github/workflows/claude.yml | claude-code-action | outsiders: people without push access: anyone on the internet on issue\_comment | ▲ dangerously\_skip\_permissions | contents:write, issues:write, pull-requests:write, secrets | 1 secret scope, 1 repo |
+| 3 | acme-app/docs/.github/workflows/gemini-review.yml | gemini-cli-action | anyone, from a fork's pull\_request (read-only token, no secrets) on pull\_request | no | secrets (not given to a fork's pull\_request run) | 1 secret scope, 1 repo |
+| 4 | acme-app/docs/.github/workflows/claude-nightly.yml | claude-code-action | maintainers: write access only | no | contents:write, secrets | 1 secret scope, 1 repo |
 
 ### acme-actions/setup/.github/workflows/codex-review.yml (codex-cli)
 
@@ -108,11 +115,9 @@ Score counts confirmed reach only.
   1. Give the agent job a read-only token (permissions: contents: read; it now has contents:write) and make changes in a separate job that takes the agent's output.
   2. Pin the agent action to a full commit SHA: a tag can be moved to code that runs with this job's token and secrets.
 
-### acme-app/docs/.github/workflows/ai-labeler.yml (name only)
+1 workflow looks like an agent only by name (no known agent action or CLI): not counted as an agent.
 
-- Who can start it: name only: not counted as an agent
-
-Agents are found by known actions and CLIs (docs/agents-in-ci.md). A name-only match is listed but never ranked. An action whose actor check gop does not know counts as possible, never as closed.
+Agents are found by known actions and CLIs (docs/agents-in-ci.md). A name-only match is counted but never ranked. An action whose actor check gop does not know counts as possible, never as closed.
 
 ## Agent paths
 

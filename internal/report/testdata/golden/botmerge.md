@@ -57,15 +57,9 @@ Score counts confirmed reach only.
 
 2 workflows run an AI coding agent; 0 can be started by people without push access, 0 of them while the agent holds write, secrets or OIDC. An agent reads the text of whoever starts it and acts with its job's token, secrets and tools, so a prompt injection uses all of them.
 
-### acme-app/web/.github/workflows/ai-merge.yml (name only)
+2 workflows look like an agent only by name (no known agent action or CLI): not counted as agents.
 
-- Who can start it: name only: not counted as an agent
-
-### acme-app/web/.github/workflows/ai-review.yml (name only)
-
-- Who can start it: name only: not counted as an agent
-
-Agents are found by known actions and CLIs (docs/agents-in-ci.md). A name-only match is listed but never ranked. An action whose actor check gop does not know counts as possible, never as closed.
+Agents are found by known actions and CLIs (docs/agents-in-ci.md). A name-only match is counted but never ranked. An action whose actor check gop does not know counts as possible, never as closed.
 
 ## AI approve + self-merge
 
