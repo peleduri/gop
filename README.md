@@ -139,7 +139,7 @@ gop demo | gop report --graph - --out - --format md   # the headline, fixes, and
 claude mcp add gop -- gop serve --demo                # then ask: who can make code run in acme-app/web?
 ```
 
-`gop demo [--size small|medium|large] [--seed N] [--out graph.json]` writes the graph (stdout by default); `small` is 7 orgs and about 65 repos, `medium` about 1,000, `large` about 10,000. The same size and seed give a byte-identical file. `gop serve --demo` and `gop report --demo` build the small graph in memory. Demo graphs say so: the enterprise node carries `demo=true`, every `source_api` starts with `demo:` (the one supplied cloud trust edge uses `supplied:demo/...`), and every MCP summary and report title starts with `[demo data]`.
+`gop demo [--size small|medium|large|xl] [--seed N] [--out graph.json]` writes the graph (stdout by default); `small` is 7 orgs and about 65 repos, `medium` about 1,000, `large` about 10,000. `xl` is the extra-large enterprise shape for scale testing: 40 orgs, about 15,000 repos, about 11,000 workflows, about 250 AI agent workflows (mixed kinds, some anyone can start, some in dangerous mode) and about 6,500 coverage entries, most of them per-repo gaps on the third of the orgs the token does not own. The same size and seed give a byte-identical file. `gop serve --demo` and `gop report --demo` build the small graph in memory. Demo graphs say so: the enterprise node carries `demo=true`, every `source_api` starts with `demo:` (the one supplied cloud trust edge uses `supplied:demo/...`), and every MCP summary and report title starts with `[demo data]`.
 
 ## Quick start
 
@@ -211,7 +211,7 @@ gop collect --enterprise <slug> --out graph.json [--orgs a,b] [--app-id N --app-
 gop enrich  --graph graph.json [--oidc-trust <file|dir>[,...]] [--cartography export.json] [--poutine report.json] [--advisories <zip|dir> | --advisories-live] --out graph2.json
 gop advisories update [--out PATH]
 gop doctor  --enterprise <slug> [--github-url URL] [--orgs a,b] [--format text|json] [--app-id N --app-key-file PATH [--parallel N]]
-gop demo    [--size small|medium|large] [--seed N] [--out graph.json] [--indent]
+gop demo    [--size small|medium|large|xl] [--seed N] [--out graph.json] [--indent]
 gop serve   --graph graph.json | --demo  [--baseline old.json]
 gop report  --graph graph.json | --demo  --out report.html [--format html|md|json] [--top N] [--rows N] [--previous old.json]
 gop paths   --graph graph.json --from <principal> [--to <node>]
