@@ -132,6 +132,8 @@ func (k *collector) addRESTOrg(ctx context.Context, login, src, inSrc string) er
 // discoverOrgs lists the orgs a token without enterprise access can see:
 // /user/orgs for user tokens, else the distinct owners of /installation/repositories.
 func (k *collector) discoverOrgs(ctx context.Context) (logins []string, src, inSrc string, err error) {
+	// Token mode only: App mode takes its orgs from the installations
+	// (collectOrgsApp), so the default client is the token's client here.
 	userErr := k.c.GetPages(ctx, "/user/orgs?per_page=100", func(page []byte) error {
 		var batch []struct {
 			Login string `json:"login"`

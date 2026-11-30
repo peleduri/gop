@@ -11,8 +11,12 @@ import (
 	"encoding/json"
 	"encoding/pem"
 	"fmt"
+	"go/ast"
+	"go/parser"
+	"go/token"
 	"net/http"
 	"net/http/httptest"
+	"path/filepath"
 	"regexp"
 	"slices"
 	"strings"
@@ -502,6 +506,183 @@ func TestAppPermissionFor(t *testing.T) {
 	} {
 		if got := appPermissionFor(path); got != want {
 			t.Errorf("appPermissionFor(%q) = %q, want %q", path, got, want)
+		}
+	}
+}
+
+// errNoInstallClient is the error of a request that reached noTokenSource.
+const errNoInstallClient = "no org installation client"
+
+// TestAppModeRefsUseInstallationClients: ref kind, release immutability and
+// tag rulesets are read with the host org's installation token, and App mode
+// gives the same answers as token mode on the same fixture.
+func TestAppModeRefsUseInstallationClients(t *testing.T) {
+	plant := func(f *fakeGitHub) {
+		// @v3 has an immutable release; @v1 is locked by a tag ruleset (v*);
+		// @release-2026 has neither; @main is a branch.
+		f.extraWorkflows["acme-app/notify/refs.yml"] = refsWorkflow(
+			"acme-actions/deploy@v3", "acme-actions/deploy@v1", "acme-actions/deploy@release-2026", "acme-actions/setup@v2-dev")
+		f.rulesets["acme-actions/deploy#20"] = tagRuleset(t, 20, "update", "deletion")
+	}
+	orgs := []string{"acme-actions", "acme-app"}
+
+	tf := newFakeGitHub(t)
+	plant(tf)
+	tg, err := Collect(context.Background(), Config{Enterprise: "acme", Orgs: orgs, Client: tf.client(t)})
+	if err != nil {
+		t.Fatalf("token mode: %v", err)
+	}
+
+	var logMu sync.Mutex
+	var logs []string
+	af, c, _ := appFake(t, func(format string, args ...any) {
+		logMu.Lock()
+		defer logMu.Unlock()
+		logs = append(logs, fmt.Sprintf(format, args...))
+	})
+	plant(af)
+	ag, err := Collect(context.Background(), appConfig(c, t, orgs...))
+	if err != nil {
+		t.Fatalf("App mode: %v", err)
+	}
+
+	// Guard: no request in App mode reached the tokenless default client.
+	var buf bytes.Buffer
+	if err := WriteGraph(&buf, ag); err != nil {
+		t.Fatal(err)
+	}
+	logMu.Lock()
+	hay := buf.String() + strings.Join(logs, "\n")
+	logMu.Unlock()
+	if strings.Contains(hay, errNoInstallClient) {
+		for _, cv := range ag.Coverage {
+			if strings.Contains(cv.Reason, errNoInstallClient) {
+				t.Errorf("coverage from the tokenless client: %s %s: %s", cv.Scope, cv.Fact, cv.Reason)
+			}
+		}
+		t.Fatal("App mode sent a request through the tokenless default client")
+	}
+	// The three reads went out, each with acme-actions' token (the fake
+	// fails the test on any other token for an acme-actions path).
+	var gql, rel, rulesets bool
+	for _, req := range af.app.allRequests() {
+		gql = gql || req == "POST /graphql"
+		rel = rel || strings.HasPrefix(req, "GET /repos/acme-actions/deploy/releases/tags/")
+		rulesets = rulesets || strings.HasPrefix(req, "GET /repos/acme-actions/deploy/rulesets")
+	}
+	if !gql || !rel || !rulesets {
+		t.Errorf("reads sent: graphql=%v release=%v rulesets=%v", gql, rel, rulesets)
+	}
+	if af.hitCount("graphql:refs") == 0 {
+		t.Error("no ref-kind GraphQL batch reached the fake")
+	}
+
+	fields := []string{graph.AttrRefKind, graph.AttrRefKindSource, graph.AttrRefAmbiguous,
+		graph.AttrRefImmutable, graph.AttrRefImmutableBy, graph.AttrBypass}
+	actions := func(g *graph.Graph) map[string]string {
+		out := map[string]string{}
+		for _, n := range g.Nodes {
+			if n.Kind != graph.KindActionRef || !strings.HasPrefix(n.ID, "action:acme-actions/") {
+				continue
+			}
+			var parts []string
+			for _, f := range fields {
+				parts = append(parts, f+"="+n.Attrs[f]+"/"+string(n.AttrEvidence[f]))
+			}
+			out[n.ID] = strings.Join(parts, " ")
+		}
+		for _, e := range g.Edges {
+			if e.Kind == graph.CanPush && e.Attrs[graph.AttrVia] == graph.ViaRefBypass {
+				out["edge "+e.From+" -> "+e.To+" ref="+e.Attrs[graph.AttrRef]] = string(e.Evidence)
+			}
+		}
+		return out
+	}
+	want, got := actions(tg), actions(ag)
+	for _, id := range []string{"action:acme-actions/deploy@v3", "action:acme-actions/deploy@v1",
+		"action:acme-actions/deploy@release-2026", "action:acme-actions/setup@v2-dev"} {
+		if want[id] == "" {
+			t.Fatalf("token mode has no %s", id)
+		}
+	}
+	if want["action:acme-actions/deploy@v1"] == "" || !strings.Contains(want["action:acme-actions/deploy@v1"], graph.AttrRefImmutableBy+"="+graph.RefImmutableRuleset) {
+		t.Fatalf("fixture: deploy@v1 not locked by the tag ruleset in token mode: %s", want["action:acme-actions/deploy@v1"])
+	}
+	for id, w := range want {
+		if got[id] != w {
+			t.Errorf("%s\n  app   = %s\n  token = %s", id, got[id], w)
+		}
+	}
+	for id := range got {
+		if _, ok := want[id]; !ok {
+			t.Errorf("App mode only: %s", id)
+		}
+	}
+}
+
+// TestAppModeRefsNotInstalled: a ref into an org the App is not installed on
+// keeps the name guess, with coverage naming the missing installation.
+func TestAppModeRefsNotInstalled(t *testing.T) {
+	k := &collector{app: &appAuth{installs: map[string]*appInstallation{}}, nodes: map[string]*graph.Node{}, covSeen: map[string]bool{}}
+	k.nodes["action:acme-legacy/tool@v1"] = &graph.Node{ID: "action:acme-legacy/tool@v1", Kind: graph.KindActionRef, Attrs: map[string]string{}, AttrEvidence: map[string]graph.Evidence{}}
+	k.refNotInstalled(&refTarget{repoID: "repo:acme-legacy/tool", ref: "v1", actions: []string{"action:acme-legacy/tool@v1"}}, "acme-legacy")
+	if v := k.nodes["action:acme-legacy/tool@v1"].Attrs[graph.AttrRefKindSource]; v != graph.RefKindSourceName {
+		t.Errorf("ref_kind_source = %q", v)
+	}
+	if len(k.coverage) != 1 || !strings.Contains(k.coverage[0].Reason, "GitHub App not installed on acme-legacy") ||
+		k.coverage[0].NeedsFix != "install the App on acme-legacy with read-only permissions" {
+		t.Errorf("coverage = %+v", k.coverage)
+	}
+}
+
+// TestDefaultClientRequestsAreTokenModeOnly: the collector's default client
+// (k.c) carries no token in App mode, so every request sent with it must sit
+// in a function App mode never reaches. A new k.c request elsewhere fails
+// here; route it through k.cl(owner) instead.
+func TestDefaultClientRequestsAreTokenModeOnly(t *testing.T) {
+	tokenOnly := map[string]string{
+		"collectOrgs":     "App mode lists orgs with collectOrgsApp",
+		"settingOrgs":     "App mode hides the enterprise, so collectSettings stops first",
+		"collectLicenses": "collectMembers skips it in App mode",
+		"discoverOrgs":    "App mode takes its orgs from the installations",
+	}
+	request := map[string]bool{"GetJSON": true, "GetPages": true, "GetRaw": true, "GraphQL": true, "getRaw": true, "postJSON": true}
+	files, err := filepath.Glob("*.go")
+	if err != nil {
+		t.Fatal(err)
+	}
+	fset := token.NewFileSet()
+	for _, name := range files {
+		if strings.HasSuffix(name, "_test.go") {
+			continue
+		}
+		file, err := parser.ParseFile(fset, name, nil, 0)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, d := range file.Decls {
+			fn, ok := d.(*ast.FuncDecl)
+			if !ok || fn.Body == nil {
+				continue
+			}
+			ast.Inspect(fn.Body, func(n ast.Node) bool {
+				sel, ok := n.(*ast.SelectorExpr)
+				if !ok || !request[sel.Sel.Name] {
+					return true
+				}
+				inner, ok := sel.X.(*ast.SelectorExpr)
+				if !ok || inner.Sel.Name != "c" {
+					return true
+				}
+				if id, ok := inner.X.(*ast.Ident); !ok || id.Name != "k" {
+					return true
+				}
+				if _, ok := tokenOnly[fn.Name.Name]; !ok {
+					t.Errorf("%s: %s sends k.c.%s, which has no token in App mode; use k.cl(owner)",
+						fset.Position(sel.Pos()), fn.Name.Name, sel.Sel.Name)
+				}
+				return true
+			})
 		}
 	}
 }
