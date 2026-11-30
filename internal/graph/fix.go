@@ -201,16 +201,69 @@ type Delta struct {
 // WhatIf applies fixes hypothetically and compares blast radius before and after.
 func WhatIf(g *Graph, fixes []Fix) Delta { return NewIndex(g).WhatIf(fixes) }
 
-// WhatIf on a prebuilt index.
+// WhatIf on a prebuilt index. Only the principals that control a node whose
+// control edges the fixes change are walked again (see Index.whatIf), and
+// the result for a fix set is kept on the index, so asking again is free.
 func (ix *Index) WhatIf(fixes []Fix) Delta {
-	before, beforePairs := ix.scoresAndPairs(ix.baseCtl())
-	after, afterPairs := ix.scoresAndPairs(ix.control(fixes, 0))
-	d := Delta{Before: totalsOf(beforePairs), After: totalsOf(afterPairs), Caveats: fixCaveats(ix, fixes)}
+	before, _ := ix.baseScoresAndPairs()
+	r := ix.whatIf(fixes)
+	d := ix.deltaHead(fixes, r)
+	d.PerPrincipal = make([]PrincipalDelta, len(before))
+	for i, s := range before {
+		d.PerPrincipal[i] = PrincipalDelta{Principal: s.Principal, Before: s, After: s}
+	}
+	done := make(map[int]bool, len(r.idx))
+	for j, i := range r.idx {
+		d.PerPrincipal[i].After = r.full[j]
+		done[int(i)] = true
+	}
+	if !ix.pathScored() {
+		return d
+	}
+	// A principal whose reach sets stay the same can still lose a path
+	// based part of its score (an advisory passed through, an agent it
+	// starts through its own trigger, a bot merge): walk the other
+	// affected principals' paths too.
+	cg := ix.patchedControl(fixes)
+	var todo []int
+	for _, i := range ix.affectedPrincipals(cg) {
+		if !done[i] {
+			todo = append(todo, i)
+		}
+	}
+	sps := ix.scoringPrincipals()
+	after := make([]Score, len(todo))
+	parallelFor(len(todo), workers(), func(_, j int) {
+		p := sps[todo[j]]
+		after[j] = ix.scoreOf(p, ix.reach(cg, p))
+	})
+	for j, i := range todo {
+		d.PerPrincipal[i].After = after[j]
+	}
+	return d
+}
+
+// WhatIfChanged is WhatIf with PerPrincipal cut to the principals whose
+// confirmed or possible counts change, in the same order: what a fix plan
+// lists, without a row for every scoring principal.
+func (ix *Index) WhatIfChanged(fixes []Fix) Delta {
+	before, _ := ix.baseScoresAndPairs()
+	r := ix.whatIf(fixes)
+	d := ix.deltaHead(fixes, r)
+	d.PerPrincipal = []PrincipalDelta{}
+	for j, i := range r.idx {
+		b, a := before[i], r.full[j]
+		if b.Confirmed != a.Confirmed || b.Possible != a.Possible {
+			d.PerPrincipal = append(d.PerPrincipal, PrincipalDelta{Principal: b.Principal, Before: b, After: a})
+		}
+	}
+	return d
+}
+
+func (ix *Index) deltaHead(fixes []Fix, r *whatIfResult) Delta {
+	d := Delta{Before: ix.baseTotals, After: r.after, Caveats: fixCaveats(ix, fixes)}
 	for _, f := range fixes {
 		d.Fixes = append(d.Fixes, f.ID())
-	}
-	for i := range before {
-		d.PerPrincipal = append(d.PerPrincipal, PrincipalDelta{Principal: before[i].Principal, Before: before[i], After: after[i]})
 	}
 	return d
 }
@@ -327,8 +380,8 @@ func (ix *Index) SuggestFixesOwners(budget, ownerThreshold int) []FixSuggestion 
 
 // Totals is the pair totals of the graph as collected (see Totals).
 func (ix *Index) Totals() Totals {
-	_, pairs := ix.scoresAndPairs(ix.baseCtl())
-	return totalsOf(pairs)
+	ix.baseScoresAndPairs()
+	return ix.baseTotals
 }
 
 // Scores returns the blast radius of every scoring principal (ScoringPrincipals),
@@ -346,8 +399,8 @@ func (ix *Index) baseScores() []Score {
 // as collected: the same values as calling both, with each scoring
 // principal walked once instead of twice.
 func (ix *Index) ScoresAndTotals() ([]Score, Totals) {
-	full, pairs := ix.scoresAndPairs(ix.baseCtl())
-	return full, totalsOf(pairs)
+	full, _ := ix.baseScoresAndPairs()
+	return slices.Clone(full), ix.baseTotals
 }
 
 // FixEdges returns the evidence edges a fix changes: the RESOLVES_TO edge of a

@@ -6,6 +6,7 @@ import (
 	"iter"
 	"math"
 	"os"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -81,6 +82,11 @@ type Index struct {
 	// gate note (envgate.go); nil when no edge is gated.
 	oidcGate map[string]string
 
+	princOnce   sync.Once
+	princs      []string // Principals, built on first use
+	scoringOnce sync.Once
+	scoring     []string // ScoringPrincipals, built on first use
+
 	scoresOnce sync.Once
 	scores     []Score // allScores(base), built on first use (fix.go)
 
@@ -89,6 +95,20 @@ type Index struct {
 
 	fastOnce sync.Once
 	fastIx   *fastIndex // interned base control graph and fix overlay, built on first use (fast.go)
+
+	patchOnce sync.Once
+	patchIx   *patchIndex // removable control edges, for patched control graphs (patch.go)
+
+	pairsOnce  sync.Once
+	baseFull   []Score // scoresAndPairs(base), built on first use (patch.go)
+	basePair   []Score
+	baseTotals Totals
+
+	kindsOnce sync.Once
+	kinds     *fastKinds // Counts field per interned node, for counting walks (patch.go)
+	walkPool  sync.Pool  // *fastWalk buffers for one-off counting walks (patch.go)
+
+	whatIfCache // per fix set what-if results (patch.go)
 
 	advOnce   sync.Once
 	advAny    bool // some action carries an advisory (advisory.go)
@@ -291,7 +311,16 @@ func OrgOf(id string) string {
 // is controlled, never a principal. Sorted. This is the full set used by
 // WhoCanReach and accepted by Reach and BlastRadius; totals use
 // ScoringPrincipals instead.
-func (ix *Index) Principals() []string {
+func (ix *Index) Principals() []string { return slices.Clone(ix.principals()) }
+
+// principals is Principals, computed once per Index. Callers must not
+// modify it.
+func (ix *Index) principals() []string {
+	ix.princOnce.Do(func() { ix.princs = ix.findPrincipals() })
+	return ix.princs
+}
+
+func (ix *Index) findPrincipals() []string {
 	set := map[string]bool{}
 	for id, n := range ix.allNodes() {
 		if isPrincipalKind(n.Kind) {
@@ -328,9 +357,19 @@ func isPrincipalKind(k NodeKind) bool {
 // reaches through its MEMBER_OF org edge; its score shows that, but the pair
 // totals leave it out and count it once, on the members:X row (see
 // Index.pairReach and Totals). Sorted.
-func (ix *Index) ScoringPrincipals() []string {
+func (ix *Index) ScoringPrincipals() []string { return slices.Clone(ix.scoringPrincipals()) }
+
+// scoringPrincipals is ScoringPrincipals, computed once per Index. Callers
+// must not modify it.
+func (ix *Index) scoringPrincipals() []string {
+	ix.princOnce.Do(func() { ix.princs = ix.findPrincipals() })
+	ix.scoringOnce.Do(func() { ix.scoring = ix.findScoring() })
+	return ix.scoring
+}
+
+func (ix *Index) findScoring() []string {
 	var out []string
-	for _, p := range ix.Principals() {
+	for _, p := range ix.princs {
 		if k := ix.Kind(p); k == KindOrgMembers || k == KindExternal {
 			out = append(out, p)
 			continue

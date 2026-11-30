@@ -195,17 +195,9 @@ func Build(ix *graph.Index, f graph.Fix) Plan {
 	return p
 }
 
-// removes runs WhatIf and drops principals whose reach does not change.
+// removes is WhatIf without the principals whose reach does not change.
 func removes(ix *graph.Index, f graph.Fix) graph.Delta {
-	d := ix.WhatIf([]graph.Fix{f})
-	kept := []graph.PrincipalDelta{}
-	for _, pd := range d.PerPrincipal {
-		if pd.Before.Confirmed != pd.After.Confirmed || pd.Before.Possible != pd.After.Possible {
-			kept = append(kept, pd)
-		}
-	}
-	d.PerPrincipal = kept
-	return d
+	return ix.WhatIfChanged([]graph.Fix{f})
 }
 
 // confirmedFirst moves not_visible steps to the end, keeping order otherwise.

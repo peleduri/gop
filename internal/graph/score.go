@@ -242,7 +242,7 @@ func RanksAbove(a, b Score) bool {
 // a worker pool; each score is written at its principal's index, so the
 // result does not depend on scheduling.
 func (ix *Index) allScores(cg *controlGraph) []Score {
-	ps := ix.ScoringPrincipals()
+	ps := ix.scoringPrincipals()
 	out := make([]Score, len(ps))
 	parallelFor(len(ps), workers(), func(_, i int) { out[i] = ix.score(cg, ps[i]) })
 	return out
@@ -253,7 +253,7 @@ func (ix *Index) allScores(cg *controlGraph) []Score {
 // Totals). The pair score is the full score unless the full walk entered an
 // org_members population other than the principal itself.
 func (ix *Index) scoresAndPairs(cg *controlGraph) (full, pair []Score) {
-	ps := ix.ScoringPrincipals()
+	ps := ix.scoringPrincipals()
 	full, pair = make([]Score, len(ps)), make([]Score, len(ps))
 	parallelFor(len(ps), workers(), func(_, i int) {
 		p := ps[i]

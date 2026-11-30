@@ -220,11 +220,12 @@ func Build(g *graph.Graph, opts Options) (*Summary, error) {
 	case top == 0:
 		top = DefaultTop
 	}
-	log, err := sarif.Build(g, sarif.Options{Version: opts.Version, IncludePossible: true})
+	ix := graph.NewIndex(g)
+	log, err := sarif.BuildIndex(ix, sarif.Options{Version: opts.Version, IncludePossible: true})
 	if err != nil {
 		return nil, err
 	}
-	return fromLog(g, graph.NewIndex(g), log, opts, top), nil
+	return fromLog(g, ix, log, opts, top), nil
 }
 
 // FromLog is Build over a SARIF log already built from g with

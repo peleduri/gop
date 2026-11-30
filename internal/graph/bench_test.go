@@ -130,3 +130,23 @@ func TestGenEnterpriseShape(t *testing.T) {
 		t.Error("no fix candidates")
 	}
 }
+
+// BenchmarkWhatIfEachCandidate scores each PinRef and LowerDefaultPerm
+// candidate alone, the fixes gop sarif scores for reach_removed_pct: a
+// fresh index each time, so the base scores and the patch index are built
+// once per loop.
+func BenchmarkWhatIfEachCandidate(b *testing.B) {
+	g := bench10k()
+	b.Run("10k", func(b *testing.B) {
+		b.ReportAllocs()
+		for b.Loop() {
+			ix := NewIndex(g)
+			for _, f := range ix.Candidates() {
+				switch f.(type) {
+				case PinRef, LowerDefaultPerm:
+					benchSink = ix.WhatIfChanged([]Fix{f})
+				}
+			}
+		}
+	})
+}

@@ -154,11 +154,11 @@ func BuildFindings(g *graph.Graph, version string) (*FindingsDoc, error) {
 	if version == "" {
 		version = "dev"
 	}
-	log, err := sarif.Build(g, sarif.Options{Version: version, IncludePossible: true})
+	ix := graph.NewIndex(g)
+	log, err := sarif.BuildIndex(ix, sarif.Options{Version: version, IncludePossible: true})
 	if err != nil {
 		return nil, err
 	}
-	ix := graph.NewIndex(g)
 	sum := summary.FromLog(g, ix, log, summary.Options{Version: version})
 	doc := &FindingsDoc{Schema: FindingsVersion, Enterprise: jsName(g.Enterprise), GopVersion: jsName(version),
 		RunAt: g.CollectedAt.UTC(), Rules: sum.Rules, Findings: []Finding{}}

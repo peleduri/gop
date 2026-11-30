@@ -188,16 +188,27 @@ func scoreKey(s Score) string {
 	return string(b)
 }
 
+// GroupSig is a principal's GroupKey on the graph as collected, as a
+// SHA-256 digest: two principals share a digest exactly when they share a
+// key, "" when the key is "". It walks the principal's reach once and keeps
+// only the digest, so a caller can hold one per principal.
+func (ix *Index) GroupSig(principal string) string { return ix.confirmedSig(principal) }
+
 // confirmedSig stands for a principal's GroupKey: a SHA-256 digest of it
 // (the same targets give the same digest), "" when the key is "". The
 // digest is streamed from the sorted targets, so the long key string is
 // never built: GroupRisksExact holds one per principal it compares.
 func (ix *Index) confirmedSig(principal string) string {
-	r := ix.reach(ix.baseCtl(), principal)
-	if k := ix.Kind(r.From); k == KindOrgMembers || k == KindExternal {
+	if k := ix.Kind(principal); k == KindOrgMembers || k == KindExternal {
 		return ""
 	}
-	ids := confirmedTargets(r)
+	var ids []string
+	fx := ix.fast()
+	if n, ok := fx.num[principal]; ok {
+		w := ix.getWalk()
+		ids = w.confirmedIDs(fx, ix.walkKinds(), n)
+		ix.walkPool.Put(w)
+	}
 	if len(ids) == 0 {
 		return ""
 	}

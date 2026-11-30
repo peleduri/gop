@@ -403,26 +403,47 @@ func ruleIndex(id string) int {
 	return -1
 }
 
-// engine caches reach per node across results.
+// engine caches reach per node and group digests per principal across
+// results.
 type engine struct {
-	ix     *graph.Index
-	reach  map[string]graph.Result
-	princs []string
+	ix    *graph.Index
+	reach map[string]graph.Result
+	sig   map[string]string
 }
 
+// reachOf is the node's reach without its Paths (no result reads them), so
+// the cache holds target lists only.
 func (en *engine) reachOf(id string) graph.Result {
 	if r, ok := en.reach[id]; ok {
 		return r
 	}
 	r := en.ix.Reach(id, graph.Options{})
+	r.Paths = nil
 	en.reach[id] = r
 	return r
+}
+
+// groupSig is graph.Index.GroupSig, kept per principal.
+func (en *engine) groupSig(p string) string {
+	if s, ok := en.sig[p]; ok {
+		return s
+	}
+	s := en.ix.GroupSig(p)
+	en.sig[p] = s
+	return s
 }
 
 // Build computes the SARIF log for g: one result per fixable edge of every
 // PinRef (GOP001) and LowerDefaultPerm (GOP002) candidate fix, filtered and
 // sorted by Options.
 func Build(g *graph.Graph, opts Options) (*Log, error) {
+	return BuildIndex(graph.NewIndex(g), opts)
+}
+
+// BuildIndex is Build on a prebuilt index of the graph. A caller that also
+// builds gop summary or the findings JSON passes the same index, so the
+// per-fix what-if results the log needs are computed once and shared.
+func BuildIndex(ix *graph.Index, opts Options) (*Log, error) {
 	minSev, err := ParseSeverity(opts.MinSeverity)
 	if err != nil {
 		return nil, err
@@ -430,8 +451,7 @@ func Build(g *graph.Graph, opts Options) (*Log, error) {
 	if opts.Top < 0 {
 		return nil, fmt.Errorf("top must not be negative, got %d", opts.Top)
 	}
-	ix := graph.NewIndex(g)
-	en := &engine{ix: ix, reach: map[string]graph.Result{}, princs: ix.Principals()}
+	en := &engine{ix: ix, reach: map[string]graph.Result{}, sig: map[string]string{}}
 	var results []Result
 	for _, a := range ix.AdvisoryActions() {
 		results = append(results, en.advisoryResults(a)...)
@@ -632,7 +652,8 @@ func terminalPhrase(t Terminals) string {
 }
 
 // whoPhrase is listPhrase over principals, with every set of principals
-// whose confirmed reach is identical (graph.GroupKey) folded into one item
+// whose confirmed reach is identical (graph.GroupKey, compared by its
+// digest graph.Index.GroupSig) folded into one item
 // that names the group ("the 14 owners of acme"), at its first member's
 // place. A set of max or fewer is listed by name: the names fit.
 // The result's principal lists stay complete; only the message folds.
@@ -640,7 +661,7 @@ func (en *engine) whoPhrase(ps []string, max int) string {
 	bucket := map[string][]string{}
 	keys := make([]string, len(ps))
 	for i, p := range ps {
-		keys[i] = en.ix.GroupKey(en.reachOf(p))
+		keys[i] = en.groupSig(p)
 		if keys[i] != "" {
 			bucket[keys[i]] = append(bucket[keys[i]], p)
 		}
@@ -677,18 +698,18 @@ func (en *engine) pinResults(f graph.PinRef) []Result {
 	plan := fixplan.Build(en.ix, f)
 	pct := removedPct(plan.Removes)
 	uses := strings.TrimPrefix(f.Action, "action:")
+	// Every principal whose reach has a path to the action, from one
+	// reverse walk: WhoCanReach reports the path Reach would.
 	var conf, poss []string
-	for _, p := range en.princs {
-		path, ok := en.reachOf(p).Paths[f.Action]
-		if !ok {
-			continue
-		}
+	for _, path := range en.ix.WhoCanReach(f.Action) {
 		if path.Unverified {
-			poss = append(poss, p)
+			poss = append(poss, path.From)
 		} else {
-			conf = append(conf, p)
+			conf = append(conf, path.From)
 		}
 	}
+	sort.Strings(conf)
+	sort.Strings(poss)
 	var out []Result
 	for _, s := range plan.Steps {
 		if s.Kind != fixplan.KindEditWorkflow {
@@ -1173,7 +1194,6 @@ func (en *engine) lowerResult(f graph.LowerDefaultPerm) (Result, bool) {
 	plan := fixplan.Build(en.ix, f)
 	org := strings.TrimPrefix(f.Org, "org:")
 	var c, p []string
-	lost := map[string]map[string]bool{}
 	for _, pd := range plan.Removes.PerPrincipal {
 		if pd.Before.Confirmed == pd.After.Confirmed {
 			p = append(p, pd.Principal)
@@ -1181,36 +1201,14 @@ func (en *engine) lowerResult(f graph.LowerDefaultPerm) (Result, bool) {
 		}
 		c = append(c, pd.Principal)
 	}
-	// One control graph for the fix, shared by every principal it changes.
-	en.ix.ReachEach(c, graph.Options{Fixes: []graph.Fix{f}}, func(r graph.Result) {
-		before := en.reachOf(r.From).Confirmed
-		after := r.Confirmed
-		diff := func(kind string, b, a []string) {
-			have := map[string]bool{}
-			for _, id := range a {
-				have[id] = true
-			}
-			for _, id := range b {
-				if !have[id] {
-					if lost[kind] == nil {
-						lost[kind] = map[string]bool{}
-					}
-					lost[kind][id] = true
-				}
-			}
-		}
-		diff("repos", before.Repos, after.Repos)
-		diff("oidc", before.OIDC, after.OIDC)
-		diff("secrets", before.Secrets, after.Secrets)
-		diff("runners", before.Runners, after.Runners)
-		diff("cloud", before.CloudTargets, after.CloudTargets)
-	})
 	if len(c) == 0 && len(p) == 0 {
 		return Result{}, false
 	}
+	// The targets the principals it changes lose together, from counting
+	// walks without paths.
+	lost := en.ix.LostConfirmed([]graph.Fix{f}, c)
 	possible := len(c) == 0
-	t := Terminals{OIDC: len(lost["oidc"]), Secrets: len(lost["secrets"]), Runners: len(lost["runners"]),
-		CloudTargets: len(lost["cloud"]), Repos: len(lost["repos"])}
+	t := Terminals{OIDC: lost.OIDC, Secrets: lost.Secrets, Runners: lost.Runners, CloudTargets: lost.CloudTargets, Repos: lost.Repos}
 	sev := severityOf(t)
 	ev := graph.Live
 	var edges []string
