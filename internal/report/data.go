@@ -29,7 +29,7 @@ const (
 )
 
 // dataVersion is the shape of the embedded JSON, for anyone parsing it.
-const dataVersion = 1
+const dataVersion = 2
 
 type embedded struct {
 	V    int      `json:"v"`
@@ -110,10 +110,16 @@ type embFix struct {
 	Orgs    []string `json:"orgs"`
 }
 
+// embCoverage is one row of the grouped Coverage section (coverage.go): a
+// group of entries sharing an org, reason and fix, or a single entry. Scope
+// is the org of a group, the scope of a single entry; N counts the entries.
+// The graph, gop report --format json and MCP check_answerable keep every
+// entry.
 type embCoverage struct {
 	Scope    string `json:"scope"`
 	Org      string `json:"org"`
 	Fact     string `json:"fact"`
+	N        int    `json:"n"`
 	Reason   string `json:"reason"`
 	NeedsFix string `json:"needs_fix"`
 }
@@ -299,9 +305,9 @@ func buildEmbedded(ix *graph.Index, g *graph.Graph, scores []graph.Score, fixes 
 		e.Fixes = append(e.Fixes, embFix{N: i + 1, ID: f.FixID, Desc: desc, Removed: f.Removed,
 			Pct: fmt.Sprintf("%.0f%%", f.CumulativePct), Orgs: fixOrgs(ix, f.Fix)})
 	}
-	for _, c := range g.Coverage {
-		e.Coverage = append(e.Coverage, embCoverage{Scope: c.Scope, Org: orgName(graph.OrgOf(c.Scope)),
-			Fact: c.Fact, Reason: c.Reason, NeedsFix: c.NeedsFix})
+	for _, c := range coverageView(g.Coverage).Rows {
+		e.Coverage = append(e.Coverage, embCoverage{Scope: c.Where, Org: c.Org,
+			Fact: c.Facts, N: c.N, Reason: c.Reason, NeedsFix: c.NeedsFix})
 	}
 	e.Graph = buildGraphView(ix, e.Paths, nil)
 	return e

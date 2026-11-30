@@ -111,7 +111,7 @@ func TestEmbeddedData(t *testing.T) {
 	if err := json.Unmarshal([]byte(embeddedJSON(t, render(t, loadAcme(t), "html"))), &e); err != nil {
 		t.Fatalf("embedded JSON does not parse: %v", err)
 	}
-	if e.V != dataVersion || len(e.Orgs) != 4 || len(e.Paths) == 0 || len(e.Fixes) == 0 || len(e.Coverage) != 2 {
+	if e.V != dataVersion || len(e.Orgs) != 4 || len(e.Paths) == 0 || len(e.Fixes) == 0 || len(e.Coverage) != 1 || e.Coverage[0].N != 2 {
 		t.Fatalf("embedded data incomplete: v=%d orgs=%d paths=%d fixes=%d coverage=%d",
 			e.V, len(e.Orgs), len(e.Paths), len(e.Fixes), len(e.Coverage))
 	}

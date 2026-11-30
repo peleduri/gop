@@ -68,9 +68,11 @@ Score counts confirmed reach only.
 
 Action pins (workflow uses: lines): 1 pinned in the workflow file, 2 pinned by actions.lock (2 repos have a lockfile), 1 with a stale actions.lock entry (counted as unpinned, listed below), 1 unpinned.
 
-| Scope | Not visible | Why | Access that fixes it |
-|---|---|---|---|
-| workflow:acme-app/docs/.github/workflows/build.yml | actions\_lock:acme-actions/deploy@main | actions.lock pins acme-actions/deploy@v1 but the workflow uses acme-actions/deploy@main: the lock is stale, so the use counts as unpinned | rerun gh actions-lock in acme-app/docs |
+1 fact not visible to the token on 1 org: actions.lock pins acme-actions/deploy@v1 but the workflow uses acme-actions/deploy@main.
+
+| Where | Not visible | Facts | Why | Access that fixes it |
+|---|---|---:|---|---|
+| workflow:acme-app/docs/.github/workflows/build.yml | actions\_lock:acme-actions/deploy@main | 1 | actions.lock pins acme-actions/deploy@v1 but the workflow uses acme-actions/deploy@main: the lock is stale, so the use counts as unpinned | rerun gh actions-lock in acme-app/docs |
 
 ---
 

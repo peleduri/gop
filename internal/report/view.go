@@ -27,9 +27,13 @@ type kpi struct {
 // example "Org owner needed on 2 orgs".
 type covGroup struct {
 	Title   string
-	Targets []string
+	Targets []string // the first maxGroupTargets, sorted
+	More    int      // targets left out of Targets
 	Facts   int
 }
+
+// maxGroupTargets caps the targets a coverage card names.
+const maxGroupTargets = 8
 
 // barSeg is one segment of a risk row's impact bar: Width is a CSS class
 // (w0..w100 in steps of 4), the number is shown as text beside the bar.
@@ -291,11 +295,15 @@ func coverageGroups(cov []graph.Coverage) []covGroup {
 	for _, role := range order {
 		a := by[role]
 		ts := sortedSet(a.targets)
-		unit := plural(len(ts), "scope", "scopes")
+		unit := numPlural(len(ts), "scope", "scopes")
 		if a.allOrgs {
-			unit = plural(len(ts), "org", "orgs")
+			unit = numPlural(len(ts), "org", "orgs")
 		}
-		out = append(out, covGroup{Title: strings.ToUpper(role[:1]) + role[1:] + " needed on " + unit, Targets: ts, Facts: a.facts})
+		more := 0
+		if len(ts) > maxGroupTargets {
+			more, ts = len(ts)-maxGroupTargets, ts[:maxGroupTargets]
+		}
+		out = append(out, covGroup{Title: strings.ToUpper(role[:1]) + role[1:] + " needed on " + unit, Targets: ts, More: more, Facts: a.facts})
 	}
 	sort.SliceStable(out, func(i, j int) bool { return out[i].Facts > out[j].Facts })
 	return out

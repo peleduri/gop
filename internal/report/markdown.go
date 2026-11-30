@@ -265,12 +265,15 @@ func writeMarkdown(w io.Writer, d data) error {
 	if d.LockLine != "" {
 		p("%s\n\n", md(d.LockLine))
 	}
-	if len(d.Coverage) == 0 {
+	if d.Cov.Total == 0 {
 		p("Every fact gop looked for was visible to the token.\n\n")
 	} else {
-		p("| Scope | Not visible | Why | Access that fixes it |\n|---|---|---|---|\n")
-		for _, c := range d.Coverage {
-			p("| %s | %s | %s | %s |\n", md(c.Scope), md(c.Fact), md(c.Reason), md(c.NeedsFix))
+		p("%s\n\n| Where | Not visible | Facts | Why | Access that fixes it |\n|---|---|---:|---|---|\n", md(d.Cov.Line))
+		for _, c := range d.Cov.Rows {
+			p("| %s | %s | %s | %s | %s |\n", md(c.Where), md(c.Facts), mcpserver.Num(c.N), md(c.Reason), md(c.NeedsFix))
+		}
+		if d.Cov.MoreLine != "" {
+			p("\n%s\n", md(d.Cov.MoreLine))
 		}
 		p("\n")
 	}

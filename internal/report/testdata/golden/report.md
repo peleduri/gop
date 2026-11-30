@@ -148,10 +148,11 @@ Hardening suggestions (advisory: not counted as removing confirmed reach):
 
 ## Coverage
 
-| Scope | Not visible | Why | Access that fixes it |
-|---|---|---|---|
-| org:acme-legacy | repositories | token is not an org owner | org owner on acme-legacy (SAML enforced: join through the IdP first) |
-| org:acme-legacy | ip\_allow\_list | token is not an org owner | org owner on acme-legacy |
+2 facts not visible to the token on 1 org: token is not an org owner.
+
+| Where | Not visible | Facts | Why | Access that fixes it |
+|---|---|---:|---|---|
+| acme-legacy | ip\_allow\_list, repositories on the org | 2 | token is not an org owner | org owner on acme-legacy (SAML enforced: join through the IdP first) |
 
 ---
 

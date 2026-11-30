@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-ZehT0i0HA398zbf/5mp8q4kBqQyz207VaTGmS0gFTzc='; style-src 'sha256-BRhosfN0DEMYUC+82vZHR+jlXkt37n44Z0Y2nxXGFew='; font-src data:; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-dHtufurURCcvxnDoD38hP7kqKxTN11A/DQkENv7noLY='; style-src 'sha256-BRhosfN0DEMYUC+82vZHR+jlXkt37n44Z0Y2nxXGFew='; font-src data:; base-uri 'none'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
 <meta name="color-scheme" content="light dark">
 <title>gop report: acme</title>
@@ -496,13 +496,13 @@ footer{background:none}}
 <section aria-labelledby="coverage">
 <h2 id="coverage">What gop could not see</h2>
 <p class="lede">These facts are unknown, not absent: reach through them shows as possible, never as confirmed or as safe. The access below would let gop see them.</p>
+<p class="note">2 facts not visible to the token on 1 org: token is not an org owner.</p>
 <ul class="gaps"><li class="card gap"><p class="gap-t"><span class="gi" aria-hidden="true">?</span>Org owner needed on 1 org</p><p class="gap-s">2 facts not visible: <code>acme-legacy</code></p></li>
 </ul>
 <div class="card flush scroll"><table class="stack cov">
 <caption class="vh">Coverage: facts the token could not see</caption>
-<thead><tr><th scope="col">Scope</th><th scope="col">Not visible</th><th scope="col">Why</th><th scope="col">Access that fixes it</th></tr></thead>
-<tbody><tr><td><code>org:acme-legacy</code></td><td><span class="badge nv"><span aria-hidden="true">?</span> repositories</span></td><td data-l="Why">token is not an org owner</td><td data-l="Fix">org owner on acme-legacy (SAML enforced: join through the IdP first)</td></tr>
-<tr><td><code>org:acme-legacy</code></td><td><span class="badge nv"><span aria-hidden="true">?</span> ip_allow_list</span></td><td data-l="Why">token is not an org owner</td><td data-l="Fix">org owner on acme-legacy</td></tr>
+<thead><tr><th scope="col">Where</th><th scope="col">Not visible</th><th scope="col" class="n">Facts</th><th scope="col">Why</th><th scope="col">Access that fixes it</th></tr></thead>
+<tbody><tr><td><code>acme-legacy</code></td><td>ip_allow_list, repositories on the org</td><td class="n" data-l="Facts">2</td><td data-l="Why">token is not an org owner</td><td data-l="Fix">org owner on acme-legacy (SAML enforced: join through the IdP first)</td></tr>
 </tbody></table></div>
 
 </section>
@@ -997,8 +997,8 @@ var s3=section("Fixes that touch this org");fixTable(s3,GOP.fixesFor(D,[name]),"
 var cov=GOP.coverageFor(D,name),s4=section("Coverage gaps");
 if(cov.length){
 var cb=h("tbody");
-cov.forEach(function(x){cb.appendChild(h("tr","",h("td","",code(x.scope)),h("td","",badge("nv","?",x.fact)),h("td","",x.reason),h("td","",x.needs_fix)));});
-s4.appendChild(table("Coverage gaps of "+name,["Scope","Not visible","Why","Access that fixes it"],cb));
+cov.forEach(function(x){cb.appendChild(h("tr","",h("td","",code(x.scope)),h("td","",x.fact),h("td","n",String(x.n)),h("td","",x.reason),h("td","",x.needs_fix)));});
+s4.appendChild(table("Coverage gaps of "+name,["Where","Not visible","Facts","Why","Access that fixes it"],cb));
 }else{s4.appendChild(h("p","note","No coverage gap recorded for this org."));}
 v.appendChild(s4);
 return hd;

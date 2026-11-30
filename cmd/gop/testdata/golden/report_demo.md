@@ -430,12 +430,13 @@ Hardening suggestions (advisory: not counted as removing confirmed reach):
 
 ## Coverage
 
-| Scope | Not visible | Why | Access that fixes it |
-|---|---|---|---|
-| org:acme-legacy | repositories | token is not an org owner | org owner on acme-legacy (SAML enforced: join through the IdP first) |
-| org:acme-legacy | ip\_allow\_list | token is not an org owner | org owner on acme-legacy |
-| workflow:acme-app/web/.github/workflows/ai-merge.yml | bot\_merge\_stale\_approvals | suspected, heuristic: tools/merge.py seems to count approvals not tied to the head commit; gop matched text and never ran it | confirm by hand: read tools/merge.py and check it counts only APPROVED reviews whose commit\_id is the pull request's head SHA |
-| repo:acme-app/web | bot\_merge\_stale\_approvals | suspected, heuristic: the merge in tools/merge.py may count older approvals and ai-review.yml does not re-run on push | confirm by hand: read tools/merge.py and the pull\_request types of ai-review.yml |
+4 facts not visible to the token on 2 orgs.
+
+| Where | Not visible | Facts | Why | Access that fixes it |
+|---|---|---:|---|---|
+| acme-legacy | ip\_allow\_list, repositories on the org | 2 | token is not an org owner | org owner on acme-legacy (SAML enforced: join through the IdP first) |
+| workflow:acme-app/web/.github/workflows/ai-merge.yml | bot\_merge\_stale\_approvals | 1 | suspected, heuristic: tools/merge.py seems to count approvals not tied to the head commit; gop matched text and never ran it | confirm by hand: read tools/merge.py and check it counts only APPROVED reviews whose commit\_id is the pull request's head SHA |
+| repo:acme-app/web | bot\_merge\_stale\_approvals | 1 | suspected, heuristic: the merge in tools/merge.py may count older approvals and ai-review.yml does not re-run on push | confirm by hand: read tools/merge.py and the pull\_request types of ai-review.yml |
 
 ---
 

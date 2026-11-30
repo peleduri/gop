@@ -362,25 +362,24 @@ Hardening suggestions (advisory: not counted as removing confirmed reach):
 
 ## Coverage
 
-| Scope | Not visible | Why | Access that fixes it |
-|---|---|---|---|
-| org:acme-app | team\_members:release | could not list members of team release: github api GET /orgs/acme-app/teams/release/members?role=all&amp;per\_page=100: HTTP 403: Must have admin rights to Team. | org owner on acme-app, or maintainer of team release |
-| org:acme-legacy | ip\_allow\_list | token is not an org owner | org owner on acme-legacy (SSO enforced: join through the identity provider first) |
-| org:acme-legacy | app\_installations | token is not an org owner | org owner on acme-legacy (SSO enforced: join through the identity provider first) |
-| org:acme-legacy | secret\_scanning | security\_and\_analysis not returned for 1 of 1 repositories (shown only to repo admins, org owners and security managers) | admin on those repositories, or org owner or security manager in acme-legacy |
-| org:acme-legacy | repositories | token is not an org owner: only repositories visible to the token are listed | org owner on acme-legacy (SSO enforced: join through the identity provider first) |
-| org:acme-legacy | outside\_collaborators | could not list outside collaborators: github api GET /orgs/acme-legacy/outside\_collaborators?per\_page=100: HTTP 403: Must have push access to view repository collaborators.; direct grants are labelled via=direct | org owner on acme-legacy (SSO enforced: join through the identity provider first) |
-| org:acme-legacy | can\_push:collaborators | could not list collaborators on 1 repos (needs push access) | org owner on acme-legacy (SSO enforced: join through the identity provider first), or push access on each repository |
-| org:acme-legacy | can\_push:teams | token is not an org owner: secret teams and their grants are not listed | org owner on acme-legacy (SSO enforced: join through the identity provider first) |
-| org:acme-archive | repositories | organization is archived; not collected | none: archived organizations cannot run workflows |
-| workflow:acme-app/search/.github/workflows/index.yaml | runner\_labels | runs-on gpu,linux is not a GitHub-hosted label: the runner may be self-hosted | org owner (runner groups and self-hosted runners are not read yet) |
-| workflow:acme-app/search/.github/workflows/index.yaml | dynamic\_uses | uses: is an expression; the action cannot be resolved statically | none: replace the expression with literal owner/repo@sha references to make them visible |
-| repo:acme-legacy/old-site | default\_workflow\_permissions | could not read the default workflow permissions: repo: github api GET /repos/acme-legacy/old-site/actions/permissions/workflow: HTTP 403: Must have admin rights to Repository.; org: github api GET /orgs/acme-legacy/actions/permissions/workflow: HTTP 403: Must have admin rights to Repository. | admin on acme-legacy/old-site (or org owner) |
-| repo:acme-secure/vendor-mirror | workflows | unexpected contents response for .github/workflows | check .github/workflows in acme-secure/vendor-mirror is a directory |
-| action:acme-legacy/hidden-tool@v2 | nested\_uses | action.yaml not found at v2 (missing, or repository not visible to the token) | read access to contents on acme-legacy/hidden-tool |
-| repo:acme-legacy/hidden-tool | can\_push | host repository not listed for the token | read access to acme-legacy/hidden-tool |
-| repo:acme-legacy/hidden-tool | actions\_access | could not read the Actions access setting of acme-legacy/hidden-tool: github api GET /repos/acme-legacy/hidden-tool/actions/permissions/access: HTTP 404: Not Found | admin on acme-legacy/hidden-tool (or org owner) |
-| action:acme-legacy/hidden-tool@v2 | ref\_kind | repository acme-legacy/hidden-tool not found or not visible to the token (NOT\_FOUND: Could not resolve to a Repository with the name 'acme-legacy/hidden-tool'.); ref\_kind is a guess from the name | read access to acme-legacy/hidden-tool |
+17 facts not visible to the token on 4 orgs; 4 of them on 1 org: token is not an org owner.
+
+| Where | Not visible | Facts | Why | Access that fixes it |
+|---|---|---:|---|---|
+| acme-legacy | app\_installations, can\_push:teams, ip\_allow\_list, repositories on the org | 4 | token is not an org owner | org owner on acme-legacy (SSO enforced: join through the identity provider first) |
+| org:acme-app | team\_members:release | 1 | could not list members of team release: github api GET /orgs/acme-app/teams/release/members?role=all&amp;per\_page=100: HTTP 403: Must have admin rights to Team. | org owner on acme-app, or maintainer of team release |
+| org:acme-legacy | secret\_scanning | 1 | security\_and\_analysis not returned for 1 of 1 repositories (shown only to repo admins, org owners and security managers) | admin on those repositories, or org owner or security manager in acme-legacy |
+| org:acme-legacy | outside\_collaborators | 1 | could not list outside collaborators: github api GET /orgs/acme-legacy/outside\_collaborators?per\_page=100: HTTP 403: Must have push access to view repository collaborators.; direct grants are labelled via=direct | org owner on acme-legacy (SSO enforced: join through the identity provider first) |
+| org:acme-legacy | can\_push:collaborators | 1 | could not list collaborators on 1 repos (needs push access) | org owner on acme-legacy (SSO enforced: join through the identity provider first), or push access on each repository |
+| org:acme-archive | repositories | 1 | organization is archived; not collected | none: archived organizations cannot run workflows |
+| workflow:acme-app/search/.github/workflows/index.yaml | runner\_labels | 1 | runs-on gpu,linux is not a GitHub-hosted label: the runner may be self-hosted | org owner (runner groups and self-hosted runners are not read yet) |
+| workflow:acme-app/search/.github/workflows/index.yaml | dynamic\_uses | 1 | uses: is an expression; the action cannot be resolved statically | none: replace the expression with literal owner/repo@sha references to make them visible |
+| repo:acme-legacy/old-site | default\_workflow\_permissions | 1 | could not read the default workflow permissions: repo: github api GET /repos/acme-legacy/old-site/actions/permissions/workflow: HTTP 403: Must have admin rights to Repository.; org: github api GET /orgs/acme-legacy/actions/permissions/workflow: HTTP 403: Must have admin rights to Repository. | admin on acme-legacy/old-site (or org owner) |
+| repo:acme-secure/vendor-mirror | workflows | 1 | unexpected contents response for .github/workflows | check .github/workflows in acme-secure/vendor-mirror is a directory |
+| action:acme-legacy/hidden-tool@v2 | nested\_uses | 1 | action.yaml not found at v2 (missing, or repository not visible to the token) | read access to contents on acme-legacy/hidden-tool |
+| repo:acme-legacy/hidden-tool | can\_push | 1 | host repository not listed for the token | read access to acme-legacy/hidden-tool |
+| repo:acme-legacy/hidden-tool | actions\_access | 1 | could not read the Actions access setting of acme-legacy/hidden-tool: github api GET /repos/acme-legacy/hidden-tool/actions/permissions/access: HTTP 404: Not Found | admin on acme-legacy/hidden-tool (or org owner) |
+| action:acme-legacy/hidden-tool@v2 | ref\_kind | 1 | repository acme-legacy/hidden-tool not found or not visible to the token (NOT\_FOUND: Could not resolve to a Repository with the name 'acme-legacy/hidden-tool'.); ref\_kind is a guess from the name | read access to acme-legacy/hidden-tool |
 
 ---
 

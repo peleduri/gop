@@ -157,11 +157,12 @@ Hardening suggestions (advisory: not counted as removing confirmed reach):
 
 ## Coverage
 
-| Scope | Not visible | Why | Access that fixes it |
-|---|---|---|---|
-| org:acme-legacy | repositories | token is not an org owner | org owner on acme-legacy (SAML enforced: join through the IdP first) |
-| org:acme-legacy | ip\_allow\_list | token is not an org owner | org owner on acme-legacy |
-| oidc:acme-secure/vault | cloud\_trust | no supplied trust policy matches a token this repo's workflows can mint | supply the trust policy for the cloud role this workflow assumes |
+3 facts not visible to the token on 2 orgs; 2 of them on 1 org: token is not an org owner.
+
+| Where | Not visible | Facts | Why | Access that fixes it |
+|---|---|---:|---|---|
+| acme-legacy | ip\_allow\_list, repositories on the org | 2 | token is not an org owner | org owner on acme-legacy (SAML enforced: join through the IdP first) |
+| oidc:acme-secure/vault | cloud\_trust | 1 | no supplied trust policy matches a token this repo's workflows can mint | supply the trust policy for the cloud role this workflow assumes |
 
 ---
 
