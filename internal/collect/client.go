@@ -476,8 +476,9 @@ func (c *Client) doAccept(ctx context.Context, method string, u *url.URL, body [
 			return nil, fmt.Errorf("github api %s %s: %w", method, redactedPath(u), err)
 		}
 		if c.cacheable(method) {
-			// The key changes only when the token does (a re-minted App token).
-			if k := cacheKey(method, u, accept, tok); k != key {
+			// The key stays the same across attempts and token re-mints: it
+			// names the credential, not the token (cacheIdentity).
+			if k := cacheKey(method, u, accept, c.cacheIdentity(tok)); k != key {
 				key, ent = k, c.cache.load(k)
 				if ent != nil && c.cache.resumable(ent) {
 					c.cache.count(func(s *CacheStats) { s.Resumed++ })

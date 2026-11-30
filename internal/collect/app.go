@@ -263,6 +263,12 @@ type installSource struct {
 	in *appInstallation
 }
 
+// cacheIdentity keys cache entries by App and installation, so they survive
+// token re-mints and stay apart per org (each org has its own installation).
+func (s installSource) cacheIdentity() string {
+	return "app:" + strconv.FormatInt(s.a.id, 10) + ":installation:" + strconv.FormatInt(s.in.id, 10)
+}
+
 func (s installSource) Token(ctx context.Context) (string, error) {
 	s.in.mu.Lock()
 	defer s.in.mu.Unlock()
