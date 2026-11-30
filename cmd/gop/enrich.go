@@ -7,7 +7,6 @@ import (
 	"strings"
 
 	"github.com/peleduri/gop/internal/cartography"
-	"github.com/peleduri/gop/internal/collect"
 	"github.com/peleduri/gop/internal/graph"
 	"github.com/peleduri/gop/internal/oidc"
 	"github.com/peleduri/gop/internal/poutine"
@@ -40,6 +39,7 @@ func (a *app) cmdEnrich(args []string) error {
 	fs := a.flags("enrich")
 	gp := graphFlag(fs)
 	out := fs.String("out", "", `path to write the enriched graph.json ("-" for stdout)`)
+	indent := indentFlag(fs)
 	var trusts trustFlag
 	fs.Var(&trusts, "oidc-trust", trustUsage)
 	carto := fs.String("cartography", "", cartographyUsage)
@@ -74,7 +74,7 @@ func (a *app) cmdEnrich(args []string) error {
 	if adv.set() {
 		a.applyAdvisories(context.Background(), "enrich", g, adv)
 	}
-	return a.writeFile(*out, func(w io.Writer) error { return collect.WriteGraph(w, g) })
+	return a.writeFile(*out, func(w io.Writer) error { return graph.Write(w, g, *indent) })
 }
 
 // enrich parses the trust files and the Cartography export (either may be

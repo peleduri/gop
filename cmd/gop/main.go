@@ -4,6 +4,7 @@ package main
 
 import (
 	"bytes"
+	"compress/gzip"
 	"context"
 	"encoding/json"
 	"errors"
@@ -62,13 +63,13 @@ Usage:
   gop advisories update [--out PATH]
   gop doctor  --enterprise <slug> [--github-url URL] [--orgs a,b] [--format text|json]
               [--app-id N --app-key-file PATH [--parallel N]]
-  gop demo    [--size small|medium|large] [--seed N] [--out graph.json]
+  gop demo    [--size small|medium|large] [--seed N] [--out graph.json] [--indent]
   gop serve   --graph graph.json | --demo  [--baseline old.json]
   gop report  --graph graph.json | --demo  --out report.html [--format html|md|json] [--top N] [--rows N]
               [--previous old.json] [--owner-threshold N]
   gop paths   --graph graph.json --from <principal> [--to <node>]
   gop who     --graph graph.json --target <node>
-  gop validate --graph graph.json [--format text|json]
+  gop validate --graph graph.json [--format text|json] [--stats]
   gop redact  --graph graph.json --out shareable.json [--salt-file key] [--keep-attr k1,k2]
               [--map-out mapping.json]
   gop diff    OLD.json NEW.json [--format text|json|markdown] [--only paths,settings,edges,scores,coverage]
@@ -142,7 +143,11 @@ coverage says so. Paths through an affected action rank first.
 demo writes a synthetic enterprise graph (no token, no network) to try gop on.
 serve runs an MCP server over stdio. --baseline loads an older snapshot for the diff tool.
 validate checks graph.json against the published JSON Schema and that every
-edge endpoint is a node. Exit 0 valid, 1 invalid, 2 usage error.
+edge endpoint is a node. Exit 0 valid, 1 invalid, 2 usage error. --stats adds
+what fills the file (bytes by section, kind, field, attrs key and source_api).
+Graph files are compact JSON (--indent on collect, enrich, redact and demo
+indents them); every command reads gzip-compressed graphs, and an --out path
+ending in .gz is written compressed.
 redact writes a copy of the graph with every org, repo, user, team, action,
 workflow file, secret name, runner label and environment replaced by a stable
 synthetic name, keeping the structure, evidence and reach. Attach its output
@@ -334,7 +339,8 @@ func required(name string, pairs ...string) error {
 func (a *app) cmdCollect(args []string) error {
 	fs := a.flags("collect")
 	ent := fs.String("enterprise", "", "enterprise slug, e.g. acme")
-	out := fs.String("out", "", "path to write graph.json")
+	out := fs.String("out", "", "path to write graph.json (a path ending in .gz is gzip-compressed)")
+	indent := indentFlag(fs)
 	orgs := fs.String("orgs", "", "comma-separated org logins to limit collection to (default: all). "+
 		"When the token cannot read the enterprise, or in GitHub App mode, these orgs are collected and count as enterprise orgs")
 	af := addAppFlags(fs)
@@ -453,9 +459,9 @@ func (a *app) cmdCollect(args []string) error {
 		}
 	}
 	a.applyAdvisories(ctx, "collect", g, adv)
-	write := func(w io.Writer) error { return collect.WriteGraph(w, g) }
+	write := func(w io.Writer) error { return graph.Write(w, g, *indent) }
 	if base != nil {
-		data, err := validMerged(g)
+		data, err := validMerged(g, *indent)
 		if err != nil {
 			return err
 		}
@@ -530,9 +536,9 @@ func loadMergeBase(path string, force bool, ent string, orgs []string) (*graph.G
 // validMerged encodes a merged graph and checks it against the published
 // JSON Schema (and that every edge endpoint is a node), so a merge never
 // writes a graph gop validate would reject.
-func validMerged(g *graph.Graph) ([]byte, error) {
+func validMerged(g *graph.Graph, indent bool) ([]byte, error) {
 	var buf bytes.Buffer
-	if err := collect.WriteGraph(&buf, g); err != nil {
+	if err := graph.Write(&buf, g, indent); err != nil {
 		return nil, err
 	}
 	res, err := schema.Validate(buf.Bytes())
@@ -571,7 +577,8 @@ func splitList(s string) []string {
 }
 
 // writeFile writes atomically with 0600 permissions: graph.json and reports are
-// attack maps. "-" writes to stdout.
+// attack maps. "-" writes to stdout. A path ending in .gz is written
+// gzip-compressed.
 func (a *app) writeFile(path string, write func(io.Writer) error) error {
 	if path == "-" {
 		return write(a.stdout)
@@ -587,6 +594,17 @@ func (a *app) writeFile(path string, write func(io.Writer) error) error {
 		_ = f.Close()
 		return err
 	}
+	if graph.IsGzipPath(path) {
+		inner := write
+		write = func(w io.Writer) error {
+			zw := gzip.NewWriter(w)
+			if err := inner(zw); err != nil {
+				_ = zw.Close()
+				return err
+			}
+			return zw.Close()
+		}
+	}
 	if err := write(f); err != nil {
 		_ = f.Close()
 		return err
@@ -595,6 +613,12 @@ func (a *app) writeFile(path string, write func(io.Writer) error) error {
 		return err
 	}
 	return os.Rename(tmp, path)
+}
+
+// indentFlag is --indent on the commands that write a graph: graph files are
+// compact JSON unless it is set.
+func indentFlag(fs *flag.FlagSet) *bool {
+	return fs.Bool("indent", false, "write the graph as indented JSON, for reading it (default compact; a path ending in .gz is gzip-compressed)")
 }
 
 func graphFlag(fs *flag.FlagSet) *string {
@@ -625,7 +649,8 @@ func (a *app) cmdDemo(args []string) error {
 	fs := a.flags("demo")
 	size := fs.String("size", demo.SizeSmall, "small (7 orgs, ~65 repos), medium (20 orgs, ~1,000 repos) or large (60 orgs, ~10,000 repos)")
 	seed := fs.Int64("seed", 1, "seed for the generated filler; the planted paths are the same for every seed")
-	out := fs.String("out", "-", `path to write graph.json ("-" for stdout)`)
+	out := fs.String("out", "-", `path to write graph.json ("-" for stdout; a path ending in .gz is gzip-compressed)`)
+	indent := indentFlag(fs)
 	if err := parse(fs, args); err != nil {
 		return err
 	}
@@ -636,7 +661,7 @@ func (a *app) cmdDemo(args []string) error {
 		return usagef("demo: --out is required")
 	}
 	g := demo.Generate(demo.Options{Seed: *seed, Size: *size})
-	if err := a.writeFile(*out, func(w io.Writer) error { return collect.WriteGraph(w, g) }); err != nil {
+	if err := a.writeFile(*out, func(w io.Writer) error { return graph.Write(w, g, *indent) }); err != nil {
 		return err
 	}
 	next := *out
@@ -817,6 +842,7 @@ func (a *app) cmdValidate(args []string) error {
 	fs := a.flags("validate")
 	gp := graphFlag(fs)
 	format := fs.String("format", "text", "text or json")
+	stats := fs.Bool("stats", false, "also print what fills the file: bytes and counts by section, node and edge kind, field, attrs key and source_api")
 	if err := parse(fs, args); err != nil {
 		return err
 	}
@@ -827,7 +853,7 @@ func (a *app) cmdValidate(args []string) error {
 	if f != "text" && f != "json" {
 		return usagef("validate: --format must be text or json, got %q", *format)
 	}
-	data, err := os.ReadFile(*gp)
+	data, err := readGraphBytes(*gp)
 	if err != nil {
 		return err
 	}
@@ -835,15 +861,28 @@ func (a *app) cmdValidate(args []string) error {
 	if err != nil {
 		return err
 	}
+	var st *graph.Stats
+	if *stats {
+		if st, err = fileStats(*gp); err != nil {
+			return err
+		}
+	}
 	if f == "json" {
 		enc := json.NewEncoder(a.stdout)
 		enc.SetIndent("", "  ")
 		enc.SetEscapeHTML(false)
-		if err := enc.Encode(res); err != nil {
+		out := struct {
+			*schema.Result
+			Stats *graph.Stats `json:"stats,omitempty"`
+		}{res, st}
+		if err := enc.Encode(out); err != nil {
 			return err
 		}
 	} else {
 		writeValidation(a.stdout, *gp, res)
+		if st != nil {
+			writeStats(a.stdout, st)
+		}
 	}
 	if !res.Valid {
 		return fmt.Errorf("%s is invalid (%d errors)", *gp, len(res.Errors))

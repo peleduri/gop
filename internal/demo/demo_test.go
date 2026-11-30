@@ -2,6 +2,8 @@ package demo
 
 import (
 	"bytes"
+	"compress/gzip"
+	"reflect"
 	"regexp"
 	"strings"
 	"testing"
@@ -240,6 +242,57 @@ func TestLarge(t *testing.T) {
 	}
 	if n := countKind(lg, graph.KindRepo); n < 9000 || n > 11000 {
 		t.Errorf("large: %d repos", n)
+	}
+}
+
+// TestLargeFileSize: on the large demo the compact graph file is at least
+// 25% smaller than the indented one, its gzip at most 15% of the indented
+// size, all three load to the same graph, and the stats add up to the file.
+func TestLargeFileSize(t *testing.T) {
+	if testing.Short() {
+		t.Skip("large demo graph")
+	}
+	g := Generate(Options{Seed: 1, Size: SizeLarge})
+	var indented, compact, gz bytes.Buffer
+	if err := graph.Write(&indented, g, true); err != nil {
+		t.Fatal(err)
+	}
+	if err := graph.Write(&compact, g, false); err != nil {
+		t.Fatal(err)
+	}
+	zw := gzip.NewWriter(&gz)
+	if _, err := zw.Write(compact.Bytes()); err != nil {
+		t.Fatal(err)
+	}
+	if err := zw.Close(); err != nil {
+		t.Fatal(err)
+	}
+	in, c, z := indented.Len(), compact.Len(), gz.Len()
+	t.Logf("large demo: indented %d bytes, compact %d (%.1f%%), gzip %d (%.1f%%)", in, c, 100*float64(c)/float64(in), z, 100*float64(z)/float64(in))
+	if c > in*3/4 {
+		t.Errorf("compact %d bytes is more than 75%% of indented %d", c, in)
+	}
+	if z > in*15/100 {
+		t.Errorf("gzip %d bytes is more than 15%% of indented %d", z, in)
+	}
+	var want *graph.Graph
+	for _, data := range [][]byte{compact.Bytes(), indented.Bytes(), gz.Bytes()} {
+		lg, err := graph.Load(bytes.NewReader(data))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if want == nil {
+			want = lg
+		} else if !reflect.DeepEqual(want, lg) {
+			t.Fatal("the compact, indented and gzip files load to different graphs")
+		}
+	}
+	st, err := graph.ComputeStats(bytes.NewReader(gz.Bytes()))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if st.JSONBytes != int64(c) {
+		t.Errorf("stats total %d bytes, compact file %d", st.JSONBytes, c)
 	}
 }
 

@@ -211,12 +211,12 @@ gop collect --enterprise <slug> --out graph.json [--orgs a,b] [--app-id N --app-
 gop enrich  --graph graph.json [--oidc-trust <file|dir>[,...]] [--cartography export.json] [--poutine report.json] [--advisories <zip|dir> | --advisories-live] --out graph2.json
 gop advisories update [--out PATH]
 gop doctor  --enterprise <slug> [--github-url URL] [--orgs a,b] [--format text|json] [--app-id N --app-key-file PATH [--parallel N]]
-gop demo    [--size small|medium|large] [--seed N] [--out graph.json]
+gop demo    [--size small|medium|large] [--seed N] [--out graph.json] [--indent]
 gop serve   --graph graph.json | --demo  [--baseline old.json]
 gop report  --graph graph.json | --demo  --out report.html [--format html|md|json] [--top N] [--rows N] [--previous old.json]
 gop paths   --graph graph.json --from <principal> [--to <node>]
 gop who     --graph graph.json --target <node>
-gop validate --graph graph.json [--format text|json]
+gop validate --graph graph.json [--format text|json] [--stats]
 gop redact  --graph graph.json --out shareable.json [--salt-file key] [--keep-attr k1,k2] [--map-out mapping.json]
 gop diff    OLD.json NEW.json [--format text|json|markdown] [--fail-on confirmed-increase|any-new-path]
 gop fix-plan --graph graph.json --pin <action> | --lower-default-perm <org> [--to read|none] | --restrict-token <workflow> | --harden-trigger <workflow> [--format text|markdown|json]

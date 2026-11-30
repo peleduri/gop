@@ -7,6 +7,14 @@ flags may change in minor releases.
 
 ## [Unreleased]
 ### Added
+- Graph files are smaller and can be compressed. gop writes graph files as
+  compact JSON (about 28% smaller than before on the large demo graph;
+  `--indent` on `collect`, `enrich`, `redact` and `demo` keeps the indented
+  form), writes gzip when `--out` ends in `.gz`, and every command reads
+  gzip graphs (detected by magic bytes, also on stdin). `gop validate
+  --stats` shows what fills a graph file: bytes by section, node and edge
+  kind, field, attrs key and `source_api`. The Action uploads
+  `graph.json.gz` and reads a baseline in either form.
 - `gop report --format json` writes every finding (`gop.findings/v1`, JSON
   Schema in `schema/`) with a stable ID, rule, severity, evidence, org, repo,
   workflow, `observed_at`, the fix and what it removes, plus the headline

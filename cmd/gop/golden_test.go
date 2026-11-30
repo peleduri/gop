@@ -33,10 +33,10 @@ func TestGoldenCLIText(t *testing.T) {
 	}
 }
 
-// TestGoldenDemo goldens gop demo --size small and gop report --demo --format md,
+// TestGoldenDemo goldens gop demo --size small --indent and gop report --demo --format md,
 // and checks the demo graph passes gop validate with no warnings.
 func TestGoldenDemo(t *testing.T) {
-	d := runApp(t, nil, nil, "demo", "--size", "small", "--seed", "1")
+	d := runApp(t, nil, nil, "demo", "--size", "small", "--seed", "1", "--indent")
 	if d.code != exitOK {
 		t.Fatalf("demo: %+v", d)
 	}

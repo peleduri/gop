@@ -15,8 +15,14 @@ import (
 // Load decodes a serialized Graph and checks its schema version. It reads
 // SchemaVersion and SchemaV1 documents; a v1 document is upgraded in memory
 // (Schema becomes SchemaVersion, nothing else changes) and may not use the
-// inferred evidence level, which v1 does not define.
+// inferred evidence level, which v1 does not define. Gzip-compressed input
+// is detected by its magic bytes and read transparently.
 func Load(r io.Reader) (*Graph, error) {
+	r, closeZ, err := Decompress(r)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = closeZ() }()
 	var g Graph
 	dec := json.NewDecoder(r)
 	if err := dec.Decode(&g); err != nil {
@@ -48,7 +54,7 @@ func Load(r io.Reader) (*Graph, error) {
 	return &g, nil
 }
 
-// LoadFile is Load on a file path.
+// LoadFile is Load on a file path (plain or gzip-compressed JSON).
 func LoadFile(path string) (*Graph, error) {
 	f, err := os.Open(path)
 	if err != nil {

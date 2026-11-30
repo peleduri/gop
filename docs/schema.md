@@ -5,10 +5,16 @@
 The machine-checkable contract is the JSON Schema (draft 2020-12) [`schema/gop.graph.v2.schema.json`](../schema/gop.graph.v2.schema.json), `$id` `https://github.com/peleduri/gop/schema/gop.graph.v2.schema.json`. Documents written before v2 follow [`schema/gop.graph.v1.schema.json`](../schema/gop.graph.v1.schema.json); gop still reads and validates them (see [Changes](#changes)). Check a file with:
 
 ```
-gop validate --graph graph.json [--format text|json]
+gop validate --graph graph.json [--format text|json] [--stats]
 ```
 
 `gop validate` checks that `schema` is a version gop knows, that the document conforms to that version's JSON Schema, that every edge endpoint is a declared node, and that every `supplied` edge names its file (`attrs.file`, `source_api` `supplied:<file>`). A `not_visible` node, attribute or edge with no `coverage` entry for itself or its org is a warning, not an error (an undecided `CAN_ASSUME` edge carries `attrs.reason` instead and is exempt). Every problem names its JSON pointer, e.g. `/edges/3/evidence`. Exit codes: 0 valid (warnings allowed), 1 invalid, 2 usage error. The other commands load graph.json without running these checks.
+
+`--stats` adds what fills the file: bytes, count and share of the file by section (`nodes`, `edges`, `coverage`, other), node kind, edge kind, node and edge field (for example how much `observed_at` takes), attrs key and `source_api` (the 20 largest, then the rest). The sections add up to the JSON size of the file.
+
+### File form
+
+gop writes graph files as compact JSON (no indentation). `--indent` on `collect`, `enrich`, `redact` and `demo` writes indented JSON for reading. An `--out` path ending in `.gz` is written gzip-compressed, and every command that reads a graph (including `--graph -` on stdin) detects gzip by its magic bytes and reads it transparently, so `graph.json.gz` works anywhere `graph.json` does. The JSON document is the same in all forms.
 
 ## Top level
 
