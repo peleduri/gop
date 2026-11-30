@@ -16,7 +16,7 @@ func TestWhoPhraseFoldsIdenticalReach(t *testing.T) {
 		t.Fatal(err)
 	}
 	ix := graph.NewIndex(g)
-	en := &engine{ix: ix, reach: map[string]graph.Result{}, princs: ix.Principals()}
+	en := &engine{ix: ix, reach: map[string]graph.Result{}, sig: map[string]string{}}
 	ps := []string{"identity:alice", "identity:bob", "identity:carol"}
 	for i := 1; i <= 14; i++ {
 		ps = append(ps, fmt.Sprintf("identity:owner%02d", i))

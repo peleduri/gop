@@ -154,7 +154,7 @@ func (ix *Index) buildFast() *fastIndex {
 			set[ce.to] = true
 		}
 	}
-	for _, p := range ix.Principals() {
+	for _, p := range ix.principals() {
 		set[p] = true
 	}
 	fx := &fastIndex{ids: sortedKeys(set), num: map[string]int32{}, tagNum: map[string]int32{}, cg: ix.baseCtl()}
@@ -293,7 +293,7 @@ func (ix *Index) whoCanReach(target string) []Path {
 		}
 	}
 	var cands []string
-	for _, p := range ix.Principals() {
+	for _, p := range ix.principals() {
 		if p != target && can[fx.num[p]] {
 			cands = append(cands, p)
 		}
@@ -493,7 +493,7 @@ func (ix *Index) bestPathTo(target string) (Path, bool) {
 		}
 		return d
 	}
-	ps := ix.Principals()
+	ps := ix.principals()
 	for _, verified := range []bool{true, false} {
 		d := dist(verified)
 		best := int32(-1)

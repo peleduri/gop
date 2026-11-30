@@ -38,7 +38,7 @@ func (ix *Index) suggestFixes(budget int, cands []Fix) []FixSuggestion {
 			}
 		}
 	}
-	sps := ix.ScoringPrincipals()
+	sps := ix.scoringPrincipals()
 	ps := make([]int32, len(sps))
 	for i, p := range sps {
 		ps[i] = fx.num[p]
@@ -287,7 +287,7 @@ func covers(tags, live []int32) bool {
 // nothing here.
 func (ix *Index) confirmedPairs(fixes []Fix) (before, after int) {
 	fx := ix.fast()
-	sps := ix.ScoringPrincipals()
+	sps := ix.scoringPrincipals()
 	applied := make([]bool, len(fx.tagNum))
 	for _, f := range fixes {
 		for _, t := range fixTags(f) {

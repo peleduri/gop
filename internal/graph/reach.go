@@ -88,6 +88,21 @@ import (
 // with Hop.Stale set, so it gives possible reach, never confirmed.
 type controlGraph struct {
 	out map[string][]cedge
+	// A patched graph (patchedControl) is base with the out-edges of the
+	// nodes in over replaced; its out is nil. Read edges with edgesOf.
+	base *controlGraph
+	over map[string][]cedge
+}
+
+// edgesOf returns u's control edges, sorted (target ID, then control before CI).
+func (cg *controlGraph) edgesOf(u string) []cedge {
+	if cg.base != nil {
+		if es, ok := cg.over[u]; ok {
+			return es
+		}
+		return cg.base.out[u]
+	}
+	return cg.out[u]
 }
 
 type cedge struct {
@@ -421,8 +436,50 @@ func (ix *Index) buildControlRec(fixes []Fix, maxAuditAge time.Duration, rec fun
 		ci       bool
 	}
 	best := map[key]cedge{}
+	ix.deriveControl(&fs, maxAuditAge, func(ce cedge, e Edge) {
+		if rec != nil {
+			rec(ce, e)
+		}
+		k := key{ce.hop.From, ce.to, ce.ci}
+		if old, ok := best[k]; ok && keepControl(old, ce) {
+			return
+		}
+		best[k] = ce
+	})
+	cg := &controlGraph{out: map[string][]cedge{}}
+	for k, ce := range best {
+		cg.out[k.from] = append(cg.out[k.from], ce)
+	}
+	for _, es := range cg.out {
+		sort.Slice(es, func(i, j int) bool {
+			if es[i].to != es[j].to {
+				return es[i].to < es[j].to
+			}
+			return !es[i].ci && es[j].ci
+		})
+	}
+	return cg
+}
+
+// keepControl reports whether control edge old stays when nw, a parallel
+// candidate (same source, target and CI flag) derived after it, comes in.
+// Parallel evidence edges collapse to one control edge: the strongest
+// evidence wins, ties go to the smallest (kind, source_api). Without the
+// tie-break the kept hop, and so the source_api in reported paths, depended
+// on the order of g.Edges. Last, a fresh hop beats a stale one (both
+// not_visible); on a full tie the first one stays.
+func keepControl(old, nw cedge) bool {
+	or, nr := evRank(old.hop.Evidence), evRank(nw.hop.Evidence)
+	return or > nr || (or == nr && (old.hop.Kind < nw.hop.Kind || (old.hop.Kind == nw.hop.Kind && (old.hop.SourceAPI < nw.hop.SourceAPI ||
+		(old.hop.SourceAPI == nw.hop.SourceAPI && (!old.hop.Stale || nw.hop.Stale))))))
+}
+
+// deriveControl hands emit every control edge the evidence edges give under
+// fs and maxAuditAge, in g.Edges order, before parallel edges collapse, with
+// the evidence edge it came from (a stale audit edge demoted to
+// not_visible). The edge's source is ce.hop.From.
+func (ix *Index) deriveControl(fs *fixSet, maxAuditAge time.Duration, emit func(ce cedge, e Edge)) {
 	add := func(from, to string, e Edge, reverse, ci bool) {
-		k := key{from, to, ci}
 		ce := cedge{to: to, ci: ci, hop: Hop{Kind: e.Kind, From: from, To: to, Evidence: e.Evidence, SourceAPI: e.SourceAPI, Reverse: reverse}}
 		if e.Kind == CanAssume && e.Evidence == NotVisible {
 			ce.hop.Reason = e.Attrs[AttrReason]
@@ -438,22 +495,7 @@ func (ix *Index) buildControlRec(fixes []Fix, maxAuditAge time.Duration, rec fun
 			ce.hop.Evidence = NotVisible
 			ce.hop.Stale = true
 		}
-		// Parallel evidence edges collapse to one control edge: the strongest
-		// evidence wins, ties go to the smallest (kind, source_api). Without the
-		// tie-break the kept hop, and so the source_api in reported paths,
-		// depended on the order of g.Edges. Last, a fresh hop beats a stale
-		// one (both not_visible).
-		if rec != nil {
-			rec(ce, e)
-		}
-		if old, ok := best[k]; ok {
-			or, nr := evRank(old.hop.Evidence), evRank(e.Evidence)
-			if or > nr || (or == nr && (old.hop.Kind < e.Kind || (old.hop.Kind == e.Kind && (old.hop.SourceAPI < e.SourceAPI ||
-				(old.hop.SourceAPI == e.SourceAPI && (!old.hop.Stale || ce.hop.Stale)))))) {
-				return
-			}
-		}
-		best[k] = ce
+		emit(ce, e)
 	}
 	mutable := map[string]bool{}
 	for i, e := range ix.g.Edges {
@@ -504,27 +546,14 @@ func (ix *Index) buildControlRec(fixes []Fix, maxAuditAge time.Duration, rec fun
 			add(e.From, e.To, e, false, false)
 		}
 	}
-	cg := &controlGraph{out: map[string][]cedge{}}
-	for k, ce := range best {
-		cg.out[k.from] = append(cg.out[k.from], ce)
-	}
-	for _, es := range cg.out {
-		sort.Slice(es, func(i, j int) bool {
-			if es[i].to != es[j].to {
-				return es[i].to < es[j].to
-			}
-			return !es[i].ci && es[j].ci
-		})
-	}
-	return cg
 }
 
 // control returns the control graph for these fixes and audit age (0: the
 // graph default), reusing the base graph when neither changes it.
 func (ix *Index) control(fixes []Fix, maxAuditAge time.Duration) *controlGraph {
 	age := ix.MaxAuditAge(maxAuditAge)
-	if len(fixes) == 0 && age == ix.MaxAuditAge(0) {
-		return ix.baseCtl()
+	if age == ix.MaxAuditAge(0) {
+		return ix.patchedControl(fixes)
 	}
 	return ix.buildControl(fixes, age)
 }
@@ -566,7 +595,7 @@ func (cg *controlGraph) bfs(from string, verifiedOnly bool, skip func(string) bo
 		next := map[string]cand{}
 		for _, u := range frontier {
 			src := seen[u]
-			es := cg.out[u]
+			es := cg.edgesOf(u)
 			for k := range es {
 				e := &es[k]
 				if (verifiedOnly && !Verified(e.hop.Evidence)) || (skip != nil && skip(e.to)) {
@@ -681,14 +710,20 @@ func (ix *Index) upstreamOfChanges(before, after *controlGraph) map[string]bool 
 			queue = append(queue, u)
 		}
 	}
-	for u, es := range before.out {
-		if !slices.Equal(es, after.out[u]) {
+	if after.base == before {
+		for u := range after.over {
 			mark(u)
 		}
-	}
-	for u, es := range after.out {
-		if _, ok := before.out[u]; !ok && len(es) > 0 {
-			mark(u)
+	} else {
+		for u, es := range before.out {
+			if !slices.Equal(es, after.edgesOf(u)) {
+				mark(u)
+			}
+		}
+		for u, es := range after.out {
+			if _, ok := before.out[u]; !ok && len(es) > 0 {
+				mark(u)
+			}
 		}
 	}
 	if len(queue) == 0 {
