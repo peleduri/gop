@@ -10,7 +10,7 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/peleduri/gop/internal/collect"
+	"github.com/peleduri/gop/internal/graph"
 	"github.com/peleduri/gop/internal/redact"
 )
 
@@ -20,6 +20,7 @@ func (a *app) cmdRedact(args []string) error {
 	fs := a.flags("redact")
 	gp := graphFlag(fs)
 	out := fs.String("out", "", `path to write the redacted graph.json ("-" for stdout)`)
+	indent := indentFlag(fs)
 	saltFile := fs.String("salt-file", "", "file whose contents key the pseudonyms: the same salt gives the same names (default: a random salt per run)")
 	keep := fs.String("keep-attr", "", "comma list of extra attr keys to keep (values are rewritten through the name map); other keys gop does not define are dropped")
 	mapOut := fs.String("map-out", "", "write the real-to-synthetic name mapping to this local file (sensitive: it undoes the redaction)")
@@ -47,7 +48,7 @@ func (a *app) cmdRedact(args []string) error {
 	if err != nil {
 		return err
 	}
-	if err := a.writeFile(*out, func(w io.Writer) error { return collect.WriteGraph(w, res.Graph) }); err != nil {
+	if err := a.writeFile(*out, func(w io.Writer) error { return graph.Write(w, res.Graph, *indent) }); err != nil {
 		return err
 	}
 	if *mapOut != "" {

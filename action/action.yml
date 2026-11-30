@@ -1,7 +1,7 @@
 name: gop posture scan
 description: >-
   Which AI agents and people can make code run where. Builds gop's read-only
-  evidence graph of a GitHub Enterprise and uploads graph.json plus an HTML
+  evidence graph of a GitHub Enterprise and uploads graph.json.gz plus an HTML
   report as a workflow artifact.
   WARNING: artifacts are readable by anyone with read access to the repository
   running this Action. graph.json and the report are an attack map of your
@@ -215,6 +215,12 @@ runs:
         GOP_GATE: ${{ github.action_path }}/diff-gate.sh
       run: |
         set -uo pipefail
+        # Baselines from earlier runs hold graph.json, newer ones
+        # graph.json.gz; unpack the compressed one so any gop version reads it.
+        base="${RUNNER_TEMP}/gop-baseline"
+        if [ ! -f "${base}/graph.json" ] && [ -f "${base}/graph.json.gz" ]; then
+          gzip -dc "${base}/graph.json.gz" > "${base}/graph.json" || rm -f "${base}/graph.json"
+        fi
         if [ ! -f "${RUNNER_TEMP}/gop-baseline/graph.json" ]; then
           echo "gop action: no baseline, skipping"
           echo "result=skipped" >> "${GITHUB_OUTPUT}"
@@ -254,12 +260,20 @@ runs:
         GOP_OUT: ${{ inputs.output-dir }}
       run: gop summary --graph "${GOP_OUT}/graph.json" --out "${GOP_OUT}/summary.json"
 
+    - name: Compress graph
+      shell: bash
+      env:
+        GOP_OUT: ${{ inputs.output-dir }}
+      # The artifact keeps graph.json.gz, a fraction of the size of
+      # graph.json; every gop command reads it as is.
+      run: gzip -9 -f "${GOP_OUT}/graph.json"
+
     - name: Upload graph and report
       uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
       with:
         name: gop-posture
         path: |
-          ${{ inputs.output-dir }}/graph.json
+          ${{ inputs.output-dir }}/graph.json.gz
           ${{ inputs.output-dir }}/report.html
           ${{ inputs.output-dir }}/diff.md
           ${{ inputs.output-dir }}/diff.json

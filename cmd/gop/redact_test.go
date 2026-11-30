@@ -73,7 +73,7 @@ func TestRedactEndToEnd(t *testing.T) {
 
 func TestRedactRandomSaltToStdout(t *testing.T) {
 	r := runApp(t, nil, nil, "redact", "--graph", fixture, "--out", "-")
-	if r.code != exitOK || !strings.Contains(r.stderr, "random salt") || !strings.Contains(r.stdout, `"schema": "gop.graph/v2"`) {
+	if r.code != exitOK || !strings.Contains(r.stderr, "random salt") || !strings.Contains(r.stdout, `"schema":"gop.graph/v2"`) {
 		t.Fatalf("redact: code %d stderr %q", r.code, r.stderr)
 	}
 	if strings.Contains(r.stdout, "acme-app") {
