@@ -1,0 +1,11 @@
+# Claude Code CLI with only an Anthropic API key: anthropic, the default
+# model, a direct API key.
+on: issue_comment
+jobs:
+  claude:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: npx @anthropic-ai/claude-code -p "Triage this issue"
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}

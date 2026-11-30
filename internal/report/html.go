@@ -134,12 +134,13 @@ var pageTmpl = template.Must(template.New("report").Funcs(template.FuncMap{"icon
 <section aria-labelledby="ai-agents">
 <h2 id="ai-agents">AI agents in CI</h2>
 <p class="lede">{{.AgentLine}} An agent reads the text of whoever starts it and acts with its job's token, secrets and tools, so a prompt injection uses all of them.</p>
-<p id="fun-filter" class="fun-filter" role="status" hidden><span></span> <button type="button">Show every agent workflow</button></p>
+{{if .AgentModelLine}}<p class="note">{{.AgentModelLine}}</p>
+{{end}}<p id="fun-filter" class="fun-filter" role="status" hidden><span></span> <button type="button">Show every agent workflow</button></p>
 {{if .Agents}}<p class="note">Ranked: agents people without push access can start and agents with approvals off first, then by what the agent job holds.</p>
 <div class="card flush scroll"><table class="stack agrank">
 <caption class="vh">AI agent workflows, ranked</caption>
-<thead><tr><th scope="col" class="n">#</th><th scope="col">Workflow</th><th scope="col">Agent</th><th scope="col">Who can start it</th><th scope="col">Approvals off</th><th scope="col">What it holds</th><th scope="col">What it reaches</th></tr></thead>
-<tbody>{{range $i, $r := .Agents}}<tr class="agf t-{{$r.Tone}}" data-fs="{{$r.Stage}}"><td class="n rank">{{inc $i}}</td><td><code>{{$r.Workflow}}</code></td><td data-l="Agent">{{$r.Kind}}</td><td data-l="Who can start it">{{$r.Exposure}}{{if $r.Who}}: {{if $r.Possible}}<span class="badge nv"><span aria-hidden="true">?</span> possible</span> {{end}}{{$r.Who}}{{end}}</td><td data-l="Approvals off">{{if $r.Tools}}<span aria-hidden="true">▲</span> <code>{{$r.Tools}}</code>{{else}}<span class="muted">no</span>{{end}}</td><td data-l="Holds">{{$r.Holds}}</td><td data-l="Reaches">{{$r.Reach}}</td></tr>
+<thead><tr><th scope="col" class="n">#</th><th scope="col">Workflow</th><th scope="col">Agent</th><th scope="col">Who can start it</th><th scope="col">Approvals off</th><th scope="col">Model</th><th scope="col">What it holds</th><th scope="col">What it reaches</th></tr></thead>
+<tbody>{{range $i, $r := .Agents}}<tr class="agf t-{{$r.Tone}}" data-fs="{{$r.Stage}}"><td class="n rank">{{inc $i}}</td><td><code>{{$r.Workflow}}</code></td><td data-l="Agent">{{$r.Kind}}</td><td data-l="Who can start it">{{$r.Exposure}}{{if $r.Who}}: {{if $r.Possible}}<span class="badge nv"><span aria-hidden="true">?</span> possible</span> {{end}}{{$r.Who}}{{end}}</td><td data-l="Approvals off">{{if $r.Tools}}<span aria-hidden="true">▲</span> <code>{{$r.Tools}}</code>{{else}}<span class="muted">no</span>{{end}}</td><td data-l="Model">{{template "agmodel" $r}}</td><td data-l="Holds">{{$r.Holds}}</td><td data-l="Reaches">{{$r.Reach}}</td></tr>
 {{end}}</tbody></table></div>
 {{end}}{{range .Agents}}{{if .Detail}}<div class="card agent agf t-{{.Tone}}" data-fs="{{.Stage}}">
 <p class="ag-h"><code>{{.Workflow}}</code> <span class="ag-k">{{.Kind}}</span>{{if .Exposed}} <span class="adv">exposed: ranks first</span>{{end}}</p>
@@ -147,6 +148,7 @@ var pageTmpl = template.Must(template.New("report").Funcs(template.FuncMap{"icon
 <dt>Who can start it</dt><dd>{{.Exposure}}{{if .Who}}: {{if .Possible}}<span class="badge nv"><span aria-hidden="true">?</span> possible</span> {{end}}{{.Who}}{{end}}{{if .Triggers}} on <code>{{.Triggers}}</code>{{end}}</dd>
 <dt>What it holds</dt><dd>{{.Holds}}</dd>
 <dt>What it reaches</dt><dd>{{.Reach}}</dd>
+{{if .Model}}<dt>Model</dt><dd>{{template "agmodel" .}} <span class="muted">(inferred)</span></dd>{{end}}
 {{if or .Prompt .Reads}}<dt>Prompt injection</dt><dd>{{if .Prompt}}<code>{{.Prompt}}</code> in the prompt{{if .Reads}}; {{end}}{{end}}{{if .Reads}}reads {{.Reads}}{{end}}</dd>{{end}}
 {{if .Tools}}<dt>Approvals off</dt><dd><code>{{.Tools}}</code></dd>{{end}}{{if .Memory}}<dt>Memory across runs</dt><dd>{{if .MemoryPossible}}possible: {{end}}{{.Memory}}</dd>{{end}}
 </dl>
@@ -163,8 +165,8 @@ var pageTmpl = template.Must(template.New("report").Funcs(template.FuncMap{"icon
 {{end}}<details class="card agall" id="agents-all"><summary>Every agent workflow ({{len .AgentAll}})</summary>
 <div class="scroll"><table class="stack agrank">
 <caption class="vh">Every AI agent workflow, ranked</caption>
-<thead><tr><th scope="col">Workflow</th><th scope="col">Agent</th><th scope="col">Who can start it</th><th scope="col">Approvals off</th><th scope="col">What it holds</th></tr></thead>
-<tbody>{{range .AgentAll}}<tr class="agf t-{{.Tone}}" data-fs="{{.Stage}}"><td><code>{{.Workflow}}</code></td><td data-l="Agent">{{if .NameOnly}}name only{{else}}{{.Kind}}{{end}}</td><td data-l="Who can start it">{{.Exposure}}</td><td data-l="Approvals off">{{if .Tools}}<span aria-hidden="true">▲</span> <code>{{.Tools}}</code>{{else}}<span class="muted">no</span>{{end}}</td><td data-l="Holds">{{if .NameOnly}}<span class="muted">not checked</span>{{else}}{{.Holds}}{{end}}</td></tr>
+<thead><tr><th scope="col">Workflow</th><th scope="col">Agent</th><th scope="col">Who can start it</th><th scope="col">Approvals off</th><th scope="col">Model</th><th scope="col">What it holds</th></tr></thead>
+<tbody>{{range .AgentAll}}<tr class="agf t-{{.Tone}}" data-fs="{{.Stage}}"><td><code>{{.Workflow}}</code></td><td data-l="Agent">{{if .NameOnly}}name only{{else}}{{.Kind}}{{end}}</td><td data-l="Who can start it">{{.Exposure}}</td><td data-l="Approvals off">{{if .Tools}}<span aria-hidden="true">▲</span> <code>{{.Tools}}</code>{{else}}<span class="muted">no</span>{{end}}</td><td data-l="Model">{{if .NameOnly}}<span class="muted">not checked</span>{{else}}{{template "agmodel" .}}{{end}}</td><td data-l="Holds">{{if .NameOnly}}<span class="muted">not checked</span>{{else}}{{.Holds}}{{end}}</td></tr>
 {{end}}</tbody></table></div></details>
 <p class="note">Agents are found by known actions and CLIs (docs/agents-in-ci.md). A name-only match is counted but never ranked. An action whose actor check gop does not know counts as possible, never as closed.</p>
 </section>{{end}}{{if .AgentPaths}}
@@ -332,6 +334,7 @@ var pageTmpl = template.Must(template.New("report").Funcs(template.FuncMap{"icon
 <script>` + scriptJS + `</script>{{end}}
 </body>
 </html>
+{{define "agmodel"}}{{if .Model}}{{if .ModelPossible}}<span class="badge nv"><span aria-hidden="true">?</span> possible</span> {{end}}{{.Model}}{{else}}<span class="muted">not read</span>{{end}}{{end}}
 {{define "chip"}}<span class="chip"><small>{{nkind .}}</small><code{{with ntitle .}} title="{{.}}"{{end}}>{{nshort .}}</code></span>{{end}}
 {{- define "issues"}}<section id="issues" aria-labelledby="issues-h">
 <h2 id="issues-h">Issues</h2>

@@ -93,7 +93,9 @@ func TestAgentInCompositeAction(t *testing.T) {
 	want := AgentJob{Job: "review", Kinds: []string{"claude-code-base-action"}, Sources: []string{"composite", "uses"},
 		Gate: graph.GateNone, Exposure: graph.ExposureOutsiders, Prompt: []string{"github.event.pull_request.title", graph.PromptPRContent},
 		Perms: []string{"pull-requests:write"}, Runner: RunnerHosted, RefKind: "tag",
-		Line: 11, File: ".github/actions/ai-review/action.yml"}
+		Line: 11, File: ".github/actions/ai-review/action.yml",
+		Model: AgentModel{Providers: []string{graph.ProviderAnthropic}, Models: []string{graph.ModelDefault},
+			Signals: []string{"input:anthropic_api_key"}, DirectKey: true}}
 	if !reflect.DeepEqual(a, want) {
 		t.Errorf("agent =\n%+v, want\n%+v", a, want)
 	}

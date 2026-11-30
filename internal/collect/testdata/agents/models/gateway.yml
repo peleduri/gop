@@ -1,0 +1,10 @@
+# Codex CLI through the company's LLM gateway: custom-endpoint, host only.
+on: workflow_dispatch
+jobs:
+  codex:
+    runs-on: ubuntu-latest
+    env:
+      OPENAI_BASE_URL: https://llm-gw.acme.example/v1/openai
+      OPENAI_API_KEY: ${{ secrets.ACME_GATEWAY_KEY }}
+    steps:
+      - run: codex exec --full-auto "Fix the failing test"

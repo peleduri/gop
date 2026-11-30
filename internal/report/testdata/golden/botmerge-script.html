@@ -585,12 +585,13 @@ footer{background:none}}
 <section aria-labelledby="ai-agents">
 <h2 id="ai-agents">AI agents in CI</h2>
 <p class="lede">2 workflows run an AI coding agent; 1 can be started by people without push access, 1 of them while the agent holds write, secrets or OIDC. An agent reads the text of whoever starts it and acts with its job's token, secrets and tools, so a prompt injection uses all of them.</p>
+<p class="note">Model providers (inferred from the workflow text): anthropic 1. Models: default 1. 1 workflow calls a public model API with a long-lived API key.</p>
 <p id="fun-filter" class="fun-filter" role="status" hidden><span></span> <button type="button">Show every agent workflow</button></p>
 <p class="note">Ranked: agents people without push access can start and agents with approvals off first, then by what the agent job holds.</p>
 <div class="card flush scroll"><table class="stack agrank">
 <caption class="vh">AI agent workflows, ranked</caption>
-<thead><tr><th scope="col" class="n">#</th><th scope="col">Workflow</th><th scope="col">Agent</th><th scope="col">Who can start it</th><th scope="col">Approvals off</th><th scope="col">What it holds</th><th scope="col">What it reaches</th></tr></thead>
-<tbody><tr class="agf t-crit" data-fs="5"><td class="n rank">1</td><td><code>acme-app/web/.github/workflows/ai-review.yml</code></td><td data-l="Agent">claude-cli</td><td data-l="Who can start it">outsiders: people without push access: anyone on the internet</td><td data-l="Approvals off"><span class="muted">no</span></td><td data-l="Holds">secrets</td><td data-l="Reaches">1 secret scope, 1 repo</td></tr>
+<thead><tr><th scope="col" class="n">#</th><th scope="col">Workflow</th><th scope="col">Agent</th><th scope="col">Who can start it</th><th scope="col">Approvals off</th><th scope="col">Model</th><th scope="col">What it holds</th><th scope="col">What it reaches</th></tr></thead>
+<tbody><tr class="agf t-crit" data-fs="5"><td class="n rank">1</td><td><code>acme-app/web/.github/workflows/ai-review.yml</code></td><td data-l="Agent">claude-cli</td><td data-l="Who can start it">outsiders: people without push access: anyone on the internet</td><td data-l="Approvals off"><span class="muted">no</span></td><td data-l="Model">anthropic; model default; direct API key</td><td data-l="Holds">secrets</td><td data-l="Reaches">1 secret scope, 1 repo</td></tr>
 </tbody></table></div>
 <div class="card agent agf t-crit" data-fs="5">
 <p class="ag-h"><code>acme-app/web/.github/workflows/ai-review.yml</code> <span class="ag-k">claude-cli</span> <span class="adv">exposed: ranks first</span></p>
@@ -598,6 +599,7 @@ footer{background:none}}
 <dt>Who can start it</dt><dd>outsiders: people without push access: anyone on the internet on <code>issue_comment, pull_request_target</code></dd>
 <dt>What it holds</dt><dd>secrets</dd>
 <dt>What it reaches</dt><dd>1 secret scope, 1 repo</dd>
+<dt>Model</dt><dd>anthropic; model default; direct API key <span class="muted">(inferred)</span></dd>
 <dt>Prompt injection</dt><dd>reads the triggering comment, pull request text</dd>
 
 </dl>
@@ -607,9 +609,9 @@ footer{background:none}}
 <details class="card agall" id="agents-all"><summary>Every agent workflow (2)</summary>
 <div class="scroll"><table class="stack agrank">
 <caption class="vh">Every AI agent workflow, ranked</caption>
-<thead><tr><th scope="col">Workflow</th><th scope="col">Agent</th><th scope="col">Who can start it</th><th scope="col">Approvals off</th><th scope="col">What it holds</th></tr></thead>
-<tbody><tr class="agf t-crit" data-fs="5"><td><code>acme-app/web/.github/workflows/ai-review.yml</code></td><td data-l="Agent">claude-cli</td><td data-l="Who can start it">outsiders: people without push access</td><td data-l="Approvals off"><span class="muted">no</span></td><td data-l="Holds">secrets</td></tr>
-<tr class="agf t-unk" data-fs="1"><td><code>acme-app/web/.github/workflows/ai-merge.yml</code></td><td data-l="Agent">name only</td><td data-l="Who can start it">name only: not counted as an agent</td><td data-l="Approvals off"><span class="muted">no</span></td><td data-l="Holds"><span class="muted">not checked</span></td></tr>
+<thead><tr><th scope="col">Workflow</th><th scope="col">Agent</th><th scope="col">Who can start it</th><th scope="col">Approvals off</th><th scope="col">Model</th><th scope="col">What it holds</th></tr></thead>
+<tbody><tr class="agf t-crit" data-fs="5"><td><code>acme-app/web/.github/workflows/ai-review.yml</code></td><td data-l="Agent">claude-cli</td><td data-l="Who can start it">outsiders: people without push access</td><td data-l="Approvals off"><span class="muted">no</span></td><td data-l="Model">anthropic; model default; direct API key</td><td data-l="Holds">secrets</td></tr>
+<tr class="agf t-unk" data-fs="1"><td><code>acme-app/web/.github/workflows/ai-merge.yml</code></td><td data-l="Agent">name only</td><td data-l="Who can start it">name only: not counted as an agent</td><td data-l="Approvals off"><span class="muted">no</span></td><td data-l="Model"><span class="muted">not checked</span></td><td data-l="Holds"><span class="muted">not checked</span></td></tr>
 </tbody></table></div></details>
 <p class="note">Agents are found by known actions and CLIs (docs/agents-in-ci.md). A name-only match is counted but never ranked. An action whose actor check gop does not know counts as possible, never as closed.</p>
 </section>
@@ -1612,3 +1614,4 @@ mark();
 </script>
 </body>
 </html>
+

@@ -857,6 +857,9 @@ func AgentNote(n graph.Node) string {
 	if u := graph.AgentUnrestricted(n); len(u) > 0 {
 		out += "; approvals or sandbox off: " + strings.Join(u, ", ")
 	}
+	if m := graph.AgentModelLine(n); m != "" {
+		out += "; calls " + strings.ReplaceAll(m, "; ", ", ") + " (inferred)"
+	}
 	if f := graph.AgentFixes(n); len(f) > 0 {
 		out += ". Fix: " + f[0]
 	}

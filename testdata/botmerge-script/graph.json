@@ -1044,6 +1044,10 @@
         "agent_exposure": "outsiders",
         "agent_gate": "none",
         "agent_jobs": "review",
+        "agent_model": "default",
+        "agent_model_direct_key": "true",
+        "agent_model_provider": "anthropic",
+        "agent_model_signals": "env:ANTHROPIC_API_KEY",
         "agent_runner": "hosted",
         "agent_secrets": "2",
         "agent_source": "run",
@@ -1057,7 +1061,13 @@
         "risky_triggers": "issue_comment,pull_request_target",
         "token_write": "false"
       },
-      "evidence": "live"
+      "evidence": "live",
+      "attr_evidence": {
+        "agent_model": "inferred",
+        "agent_model_direct_key": "inferred",
+        "agent_model_provider": "inferred",
+        "agent_model_signals": "inferred"
+      }
     },
     {
       "id": "workflow:acme-app/web/.github/workflows/ci.yml",

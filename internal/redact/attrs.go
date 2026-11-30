@@ -48,6 +48,8 @@ func init() {
 		graph.AttrAgent, graph.AttrAgentSource, graph.AttrAgentConfidence, graph.AttrAgentJobs, graph.AttrAgentGate,
 		graph.AttrAgentExposure, graph.AttrAgentPrompt, graph.AttrAgentPerms, graph.AttrAgentSecrets, graph.AttrAgentRunner,
 		graph.AttrAgentTools, graph.AttrAgentRefKind, graph.AttrUntrustedCheckout,
+		graph.AttrAgentModelProvider, graph.AttrAgentModel, graph.AttrAgentModelEndpoint, graph.AttrAgentModelSignals,
+		graph.AttrAgentModelDirect, graph.AttrAgentModelPossible,
 		graph.AttrAgentMemoryStore, graph.AttrAgentMemoryReaders, graph.AttrAgentMemoryTriggers, graph.AttrAgentMemoryPaths,
 		graph.AttrAgentMemoryDirs, graph.AttrAgentMemoryMatch, graph.AttrAgentMemoryLine,
 		graph.AttrBotApproves, graph.AttrBotApproveToken, graph.AttrBotApproveJobs, graph.AttrBotApproveStart,
@@ -416,6 +418,14 @@ func init() {
 	policies[graph.AttrAgentRunner] = enum("hosted", "self_hosted", "unknown")
 	policies[graph.AttrAgentTools] = enumList(graph.AgentToolFlags...)
 	policies[graph.AttrAgentRefKind] = enum("sha", "tag", "branch")
+	policies[graph.AttrAgentModelProvider] = enumList(graph.ModelProviders...)
+	policies[graph.AttrAgentModel] = list(modelName)
+	policies[graph.AttrAgentModelEndpoint] = list(func(r *redactor, s string) string {
+		return "host-" + hex.EncodeToString(r.mac("host\x00" + strings.ToLower(s)))[:10]
+	})
+	policies[graph.AttrAgentModelSignals] = func(_ *redactor, _ attrCtx, v string) (string, bool, bool) { return matchAll(modelSignalRe, v) }
+	policies[graph.AttrAgentModelDirect] = enum("true")
+	policies[graph.AttrAgentModelPossible] = enum("true")
 	policies[graph.AttrAgentMemoryStore] = enum(graph.MemoryStoreCache)
 	policies[graph.AttrAgentMemoryReaders] = list(func(r *redactor, s string) string { return r.id(s) })
 	policies[graph.AttrAgentMemoryTriggers] = words
@@ -470,6 +480,27 @@ func init() {
 	policies[graph.AttrActionsCanApprove] = boolish
 	policies[graph.AttrReviewBypassAppMatch] = enum(graph.AppMatched, graph.AppUnmatched, graph.AppUnknown)
 	policies[graph.AttrReviewBypassRecount] = enum(graph.StaleSuspected)
+}
+
+// modelSignalRe is an agent_model_signals value: gop's own names of env
+// vars, inputs, flags, key secrets and cloud auth actions.
+var modelSignalRe = regexp.MustCompile(`^(env|input|flag|secret|step):[A-Za-z0-9_./ =-]+$`)
+
+// modelName is one agent_model value: default stays; from:<context>.<name>
+// keeps the context and rewrites the name as free text; a model id is free
+// text (a fine-tuned id can carry an org name).
+func modelName(r *redactor, s string) string {
+	if s == graph.ModelDefault {
+		return s
+	}
+	if rest, ok := strings.CutPrefix(s, graph.ModelFromPrefix); ok {
+		ctx, name, ok := strings.Cut(rest, ".")
+		if !ok {
+			return s
+		}
+		return graph.ModelFromPrefix + ctx + "." + r.text(name)
+	}
+	return r.text(s)
 }
 
 // appList is a branch_bypass_apps or bot_merge_apps value: each app ID or

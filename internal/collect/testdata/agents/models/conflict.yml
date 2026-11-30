@@ -1,0 +1,12 @@
+# Two signals that disagree: the action input asks for Bedrock and the
+# step env for Vertex. gop keeps both and marks the reading possible.
+on: workflow_dispatch
+jobs:
+  claude:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: anthropics/claude-code-action@v1
+        with:
+          use_bedrock: "true"
+        env:
+          CLAUDE_CODE_USE_VERTEX: "1"

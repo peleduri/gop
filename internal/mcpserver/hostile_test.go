@@ -109,6 +109,7 @@ func testHostileStructural(t *testing.T) {
 		"diff":             {},
 		"fix_plan":         {"fix": map[string]any{"type": "restrict_token", "workflow": wf}},
 		"check_answerable": {"question_kind": "who_can_reach", "subject": repo},
+		"agent_models":     {"model": login},
 	}
 	fullRuns := 0
 	tools, err := cs.ListTools(context.Background(), nil)
@@ -257,6 +258,7 @@ func testHostileSemantic(t *testing.T) {
 		"diff":             {},
 		"fix_plan":         {"fix": map[string]any{"type": "restrict_token", "workflow": imgWF}},
 		"check_answerable": {"question_kind": "who_can_reach", "subject": mimic},
+		"agent_models":     {"model": mimic},
 	}
 	extra := []struct {
 		tool string

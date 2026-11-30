@@ -43,6 +43,8 @@ type AgentJob struct {
 	// workflow itself (an agent in a local composite action or a called
 	// reusable workflow of the same repo); "" for the workflow.
 	File string
+	// Model is the model and provider its agent steps call (agentmodel.go).
+	Model AgentModel
 }
 
 // gateOpenness orders gates from closed to open: a job with several agent
@@ -159,6 +161,8 @@ type agentAcc struct {
 	aj                            AgentJob
 	kinds, sources, prompt, tools map[string]bool
 	gate                          int
+	model                         modelAcc
+	mctx                          modelCtx // the context of the steps scan is reading
 }
 
 func (a *agentAcc) setGate(g string) {
@@ -185,8 +189,13 @@ func (a *agentAcc) at(file string, n *yaml.Node) {
 // followed files one level down (indirect.go).
 func agentJob(w *yamlWalk, id string, job *yamlMap, risky bool, wfEnv *yamlMap, ind *Indirect) (AgentJob, bool) {
 	a := &agentAcc{aj: AgentJob{Job: id}, kinds: map[string]bool{}, sources: map[string]bool{}, prompt: map[string]bool{}, tools: map[string]bool{}, gate: -1}
+	steps, _ := w.sequence(field(job, "steps"), "steps")
+	jobEnv, _ := w.mapping(field(job, "env"), "env")
+	jctx := modelCtx{jobEnv: jobEnv, wfEnv: wfEnv}
+	jctx.aws, jctx.gcp = cloudAuth(w, steps)
 	if id == copilotSetupJob {
 		a.kinds[copilotAgentKind], a.sources["setup"] = true, true
+		a.model.add(modelReading{providers: []string{graph.ProviderGitHubModels}, models: []string{graph.ModelDefault}})
 		a.setGate(graph.GateWriteAccess)
 		k, _ := job.get("steps")
 		if k == nil {
@@ -198,6 +207,7 @@ func agentJob(w *yamlWalk, id string, job *yamlMap, risky bool, wfEnv *yamlMap, 
 		if ag, ok := matchAgentImage(im.ref); ok {
 			a.kinds[ag.kind], a.sources["image"] = true, true
 			a.setGate(graph.GateNone)
+			a.model.add(readModel(w, modelStep{kind: ag.kind, noModel: true}, jctx))
 			a.at("", im.at)
 		}
 	}
@@ -218,12 +228,13 @@ func agentJob(w *yamlWalk, id string, job *yamlMap, risky bool, wfEnv *yamlMap, 
 			}
 		}
 	}
-	steps, _ := w.sequence(field(job, "steps"), "steps")
-	jobEnv, _ := w.mapping(field(job, "env"), "env")
 	a.scan(w, job, steps, IndirectFile{}, nil, "", false, ind, jobEnv, wfEnv)
 	if len(a.kinds) == 0 && risky {
 		for _, l := range llmSteps(w, steps, jobEnv, wfEnv) {
 			a.kinds[LLMScriptKind], a.sources["heuristic"] = true, true
+			with, _ := w.mapping(field(l.step, "with"), "with")
+			env, _ := w.mapping(field(l.step, "env"), "env")
+			a.model.add(readModel(w, modelStep{kind: LLMScriptKind, with: with, env: env, noModel: true}, jctx))
 			a.setGate(graph.GateNone)
 			a.at("", l.at)
 			for _, p := range l.prompt {
@@ -236,6 +247,7 @@ func agentJob(w *yamlWalk, id string, job *yamlMap, risky bool, wfEnv *yamlMap, 
 	}
 	aj := a.aj
 	aj.Kinds, aj.Sources, aj.Prompt, aj.Tools = sortedSet(a.kinds), sortedSet(a.sources), sortedSet(a.prompt), sortedSet(a.tools)
+	aj.Model = a.model.result()
 	return aj, true
 }
 
@@ -265,6 +277,14 @@ func (a *agentAcc) scan(w *yamlWalk, job *yamlMap, steps []*yaml.Node, file Indi
 	}
 	hit := false
 	checkouts := prCheckouts(w, steps)
+	mc := modelCtx{jobEnv: jobEnv, wfEnv: wfEnv}
+	if mc.jobEnv == nil {
+		mc.jobEnv, _ = w.mapping(field(job, "env"), "env")
+	}
+	mc.aws, mc.gcp = cloudAuth(w, steps)
+	prev := a.mctx
+	a.mctx = mc
+	defer func() { a.mctx = prev }()
 	for i, sn := range steps {
 		step, err := w.mapping(sn, "step")
 		if err != nil {
@@ -277,6 +297,7 @@ func (a *agentAcc) scan(w *yamlWalk, job *yamlMap, steps []*yaml.Node, file Indi
 			}
 		}
 		found := false
+		stepEnv, _ := w.mapping(field(step, "env"), "env")
 		usesKey, _ := step.get("uses")
 		if u, ok := ParseUses(scalarOf(w, field(step, "uses"))); ok {
 			if ag, ok := matchAgentAction(u); ok {
@@ -294,6 +315,13 @@ func (a *agentAcc) scan(w *yamlWalk, job *yamlMap, steps []*yaml.Node, file Indi
 					}
 				}
 				a.injected(withValues(w, with))
+				ms := modelStep{kind: ag.kind, with: with, env: stepEnv, settings: scalarOf(w, field(with, "settings"))}
+				for _, name := range ag.args {
+					if name != "settings" {
+						ms.args = append(ms.args, scalarOf(w, field(with, name)))
+					}
+				}
+				a.model.add(readModel(w, ms, mc))
 				if a.aj.RefKind == "" || refPin[u.RefKind] > refPin[a.aj.RefKind] {
 					a.aj.RefKind = u.RefKind
 				}
@@ -307,6 +335,7 @@ func (a *agentAcc) scan(w *yamlWalk, job *yamlMap, steps []*yaml.Node, file Indi
 			at(runKey)
 			a.setGate(graph.GateNone)
 			addToolFlags(a.tools, args)
+			a.model.add(readModel(w, modelStep{kind: c.kind, env: stepEnv, args: []string{args}, run: run}, mc))
 			a.injected([]string{run})
 			// The pull request's diff or text read in the same script (gh
 			// pr diff | ollama run ...) is a prompt too.
@@ -316,9 +345,8 @@ func (a *agentAcc) scan(w *yamlWalk, job *yamlMap, steps []*yaml.Node, file Indi
 				}
 			}
 		}
-		env, _ := w.mapping(field(step, "env"), "env")
 		if found {
-			a.injected(withValues(w, env))
+			a.injected(withValues(w, stepEnv))
 			if readsPR {
 				a.prompt[graph.PromptPRContent] = true
 			}
@@ -395,8 +423,10 @@ func (a *agentAcc) followScripts(w *yamlWalk, job, step *yamlMap, runKey *yaml.N
 		case s.hasCLI:
 			a.kinds[s.cli.kind], a.sources["run"] = true, true
 			addToolFlags(a.tools, s.args)
+			a.model.add(readModel(w, modelStep{kind: s.cli.kind, env: env, args: []string{s.args}, run: string(data)}, a.mctx))
 		case s.api && len(prompt) > 0 && stepHoldsKey(w, step, jobEnv, wfEnv):
 			a.kinds[LLMScriptKind] = true
+			a.model.add(readModel(w, modelStep{kind: LLMScriptKind, env: env, run: string(data), noModel: true}, a.mctx))
 		default:
 			continue
 		}
@@ -414,6 +444,7 @@ func (a *agentAcc) followScripts(w *yamlWalk, job, step *yamlMap, runKey *yaml.N
 // llmStep is one step found by heuristic: it holds a model API key and
 // reads the pull request's content.
 type llmStep struct {
+	step   *yamlMap
 	at     *yaml.Node // its run: or uses: key
 	prompt []string   // pr_content and the attacker contexts it reads
 }
@@ -461,7 +492,7 @@ func llmSteps(w *yamlWalk, steps []*yaml.Node, jobEnv, wfEnv *yamlMap) []llmStep
 		if k == nil {
 			k, _ = step.get("uses")
 		}
-		out = append(out, llmStep{at: k, prompt: sortedSet(set)})
+		out = append(out, llmStep{step: step, at: k, prompt: sortedSet(set)})
 	}
 	return out
 }
@@ -894,6 +925,7 @@ func addAgentFacts(wn *graph.Node, f *WorkflowFacts) {
 	if refKind != "" {
 		setAttr(wn, graph.AttrAgentRefKind, refKind, graph.Live)
 	}
+	addModelFacts(wn, f)
 }
 
 // widerRunner keeps the riskier runner class: self_hosted, then unknown, then hosted.

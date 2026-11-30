@@ -127,7 +127,9 @@ jobs:
 			if len(f.Agents) != 1 {
 				t.Fatalf("agents = %+v", f.Agents)
 			}
-			if got := f.Agents[0]; !reflect.DeepEqual(got, c.want) {
+			got := f.Agents[0]
+			got.Model = AgentModel{} // agentmodel_test.go
+			if !reflect.DeepEqual(got, c.want) {
 				t.Errorf("got  %+v\nwant %+v", got, c.want)
 			}
 		})

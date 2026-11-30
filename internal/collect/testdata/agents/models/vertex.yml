@@ -1,0 +1,17 @@
+# claude-code-action on Vertex AI with Workload Identity Federation.
+on: workflow_dispatch
+permissions:
+  id-token: write
+jobs:
+  agent:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: google-github-actions/auth@v2
+        with:
+          workload_identity_provider: projects/123/locations/global/workloadIdentityPools/acme/providers/github
+      - uses: anthropics/claude-code-action@v1
+        with:
+          use_vertex: "true"
+        env:
+          ANTHROPIC_VERTEX_PROJECT_ID: acme-ai
+          CLOUD_ML_REGION: us-east5

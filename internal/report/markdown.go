@@ -305,8 +305,11 @@ func writeMDAgents(p func(string, ...any), d data) {
 		p(" Ranked below: agents people without push access can start and agents with approvals off first, then by what the agent job holds.")
 	}
 	p("\n\n")
+	if d.AgentModelLine != "" {
+		p("%s\n\n", md(d.AgentModelLine))
+	}
 	if len(d.Agents) > 0 {
-		p("| # | Workflow | Agent | Who can start it | Approvals off | What it holds | What it reaches |\n|---:|---|---|---|---|---|---|\n")
+		p("| # | Workflow | Agent | Who can start it | Approvals off | Model | What it holds | What it reaches |\n|---:|---|---|---|---|---|---|---|\n")
 		for i, r := range d.Agents {
 			tools := r.Tools
 			if tools == "" {
@@ -314,7 +317,7 @@ func writeMDAgents(p func(string, ...any), d data) {
 			} else {
 				tools = "▲ " + tools
 			}
-			p("| %d | %s | %s | %s | %s | %s | %s |\n", i+1, md(r.Workflow), md(r.Kind), md(agentWho(r)), md(tools), md(r.Holds), md(r.Reach))
+			p("| %d | %s | %s | %s | %s | %s | %s | %s |\n", i+1, md(r.Workflow), md(r.Kind), md(agentWho(r)), md(tools), md(agentModel(r)), md(r.Holds), md(r.Reach))
 		}
 		p("\n")
 	}
@@ -325,6 +328,9 @@ func writeMDAgents(p func(string, ...any), d data) {
 		p("### %s (%s)\n\n", md(r.Workflow), md(r.Kind))
 		p("- Who can start it: %s\n", md(agentWho(r)))
 		p("- What it holds: %s\n- What it reaches: %s\n", md(r.Holds), md(r.Reach))
+		if r.Model != "" {
+			p("- Model (inferred): %s\n", md(agentModel(r)))
+		}
 		if r.Prompt != "" || r.Reads != "" {
 			var inj []string
 			if r.Prompt != "" {
@@ -361,6 +367,18 @@ func writeMDAgents(p func(string, ...any), d data) {
 		p("%s\n\n", agentNameOnlyLine(d.AgentNameOnly))
 	}
 	p("Agents are found by known actions and CLIs (docs/agents-in-ci.md). A name-only match is counted but never ranked. An action whose actor check gop does not know counts as possible, never as closed.\n\n")
+}
+
+// agentModel is the provider and model an agent calls, possible first when
+// its signals conflict.
+func agentModel(r agentRow) string {
+	switch {
+	case r.Model == "":
+		return "not read"
+	case r.ModelPossible:
+		return "possible: " + r.Model
+	}
+	return r.Model
 }
 
 // agentWho is who can start an agent: the exposure, the principals and the

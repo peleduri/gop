@@ -28,6 +28,10 @@ type agentRow struct {
 	Prompt   string // untrusted contexts interpolated into the agent steps
 	Reads    string // event text the agent reads on its own (comments, issues, pull requests)
 	Tools    string // approval or sandbox settings turned off
+	// Model is the provider and model the agent calls
+	// (graph.AgentModelLine), ModelPossible set when its signals conflict.
+	Model         string
+	ModelPossible bool
 	// Memory is the cross-run agent memory line (graph.AgentMemoryNote),
 	// MemoryPossible set when the match is not verified.
 	Memory         string
@@ -175,6 +179,7 @@ func allAgentRows(ix *graph.Index) (rows []agentRow, line string, stages [funnel
 			}
 		}
 		r.Tools = strings.Join(graph.AgentUnrestricted(n), ", ")
+		r.Model, r.ModelPossible = strings.TrimPrefix(graph.AgentModelLine(n), "possible: "), graph.AgentModelPossible(n)
 		r.Dangerous = r.Tools != ""
 		r.holds = holdsRank(graph.AgentImpact(n))
 		r.Fixes = graph.AgentFixes(n)
@@ -277,6 +282,7 @@ func (d *data) agentSection(ix *graph.Index, rows int, top int) (stages [funnelS
 		return stages
 	}
 	d.AgentLine, d.AgentAll = line, all
+	d.AgentModelLine = agentModelLine(ix.AgentModelCounts())
 	want := agentRanked
 	switch {
 	case rows < 0:
@@ -338,6 +344,26 @@ func (d *data) agentSection(ix *graph.Index, rows int, top int) (stages [funnelS
 	})
 	d.AgentsMore = len(all) - n
 	return stages
+}
+
+// agentModelLine counts the agent workflows by provider and by model, from
+// the workflow text (inferred).
+func agentModelLine(c graph.AgentModelCounts) string {
+	if c.Agents == 0 {
+		return ""
+	}
+	out := "Model providers (inferred from the workflow text): " + graph.CountLine(c.ByProvider, 0)
+	if len(c.ByModel) > 0 {
+		out += ". Models: " + graph.CountLine(c.ByModel, 8)
+	}
+	out += "."
+	if c.DirectKey > 0 {
+		out += " " + plural(c.DirectKey, "workflow calls", "workflows call") + " a public model API with a long-lived API key."
+	}
+	if c.Possible > 0 {
+		out += " " + plural(c.Possible, "workflow has", "workflows have") + " conflicting signals (possible: every reading listed)."
+	}
+	return out
 }
 
 // toneRank orders tones, most severe first.

@@ -4,7 +4,7 @@
   "title": "gop summary (gop.summary/v1)",
   "description": "summary.json written by gop summary: counts and coverage of one graph, the only data the optional gop Cloud upload sends (docs/cloud.md). The Go source of truth is internal/summary. Every object is closed (additionalProperties false): a field not listed here is never sent. A new field means a new schema version.",
   "type": "object",
-  "required": ["schema", "enterprise", "gop_version", "run_at", "names", "coverage", "headline", "pairs", "severities", "rules", "findings", "top", "truncated"],
+  "required": ["schema", "enterprise", "gop_version", "run_at", "names", "coverage", "headline", "agent_models", "pairs", "severities", "rules", "findings", "top", "truncated"],
   "additionalProperties": false,
   "properties": {
     "schema": {"description": "Schema version of this document.", "const": "gop.summary/v1"},
@@ -35,6 +35,19 @@
         "merge_without_human_possible": {"type": "integer"},
         "outsider_triggerable_agents": {"type": "integer"},
         "dangerous_mode_agents": {"type": "integer"}
+      }
+    },
+    "agent_models": {
+      "description": "Confirmed AI agent workflows by the model provider and model they call, inferred from the workflow text. A workflow counts once under each provider and model it calls.",
+      "type": "object",
+      "required": ["agents", "by_provider", "by_model", "direct_key", "possible"],
+      "additionalProperties": false,
+      "properties": {
+        "agents": {"description": "Confirmed agent workflows with a model reading.", "type": "integer"},
+        "by_provider": {"description": "Workflows per provider; only providers with at least one workflow appear.", "type": "object", "additionalProperties": false, "properties": {"anthropic": {"type": "integer"}, "openai": {"type": "integer"}, "google": {"type": "integer"}, "aws-bedrock": {"type": "integer"}, "gcp-vertex": {"type": "integer"}, "azure-openai": {"type": "integer"}, "github-models": {"type": "integer"}, "openrouter": {"type": "integer"}, "custom-endpoint": {"type": "integer"}, "unknown": {"type": "integer"}}},
+        "by_model": {"description": "Keys: default (the tool's built-in default), from:<context kind> (an expression, e.g. from:vars) and pinned (a model id); with --names a pinned model is its id.", "type": "object", "additionalProperties": {"type": "integer"}},
+        "direct_key": {"description": "Workflows that call a public model API with a long-lived API key and no base URL override.", "type": "integer"},
+        "possible": {"description": "Workflows whose provider or model signals conflict.", "type": "integer"}
       }
     },
     "pairs": {

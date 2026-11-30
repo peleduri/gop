@@ -63,18 +63,21 @@ Score counts confirmed reach only. A row grouped by cause shows the range of its
 
 4 workflows run an AI coding agent; 3 can be started by people without push access, 3 of them while the agent holds write, secrets or OIDC. An agent reads the text of whoever starts it and acts with its job's token, secrets and tools, so a prompt injection uses all of them. Ranked below: agents people without push access can start and agents with approvals off first, then by what the agent job holds.
 
-| # | Workflow | Agent | Who can start it | Approvals off | What it holds | What it reaches |
-|---:|---|---|---|---|---|---|
-| 1 | acme-app/api/.github/workflows/claude-fix.yml | claude-code-action | outsiders: people without push access: anyone on the internet on issue\_comment | ▲ dangerously\_skip\_permissions | contents:write, id-token:write, pull-requests:write, secrets | 1 cloud role, 1 OIDC trust, 1 secret scope, 1 repo |
-| 2 | acme-app/docs/.github/workflows/claude.yml | claude-code-action | outsiders: people without push access: anyone on the internet on issue\_comment | ▲ dangerously\_skip\_permissions | contents:write, pull-requests:write, secrets | 1 secret scope, 1 repo |
-| 3 | acme-app/web/.github/workflows/ai-review.yml | claude-cli | outsiders: people without push access: anyone on the internet on pull\_request\_target | no | secrets | 1 secret scope, 1 repo |
-| 4 | acme-secure/infra/.github/workflows/codex.yml | codex-cli | maintainers: write access only | ▲ full\_auto | read-only token, no secrets | 1 repo |
+Model providers (inferred from the workflow text): anthropic 2, aws-bedrock 1, custom-endpoint 1. Models: default 2, from:vars.CLAUDE\_MODEL 1, us.anthropic.claude-sonnet-4-5-20250929-v1:0 1. 2 workflows call a public model API with a long-lived API key.
+
+| # | Workflow | Agent | Who can start it | Approvals off | Model | What it holds | What it reaches |
+|---:|---|---|---|---|---|---|---|
+| 1 | acme-app/api/.github/workflows/claude-fix.yml | claude-code-action | outsiders: people without push access: anyone on the internet on issue\_comment | ▲ dangerously\_skip\_permissions | anthropic; model from:vars.CLAUDE\_MODEL; direct API key | contents:write, id-token:write, pull-requests:write, secrets | 1 cloud role, 1 OIDC trust, 1 secret scope, 1 repo |
+| 2 | acme-app/docs/.github/workflows/claude.yml | claude-code-action | outsiders: people without push access: anyone on the internet on issue\_comment | ▲ dangerously\_skip\_permissions | anthropic; model default; direct API key | contents:write, pull-requests:write, secrets | 1 secret scope, 1 repo |
+| 3 | acme-app/web/.github/workflows/ai-review.yml | claude-cli | outsiders: people without push access: anyone on the internet on pull\_request\_target | no | aws-bedrock; model us.anthropic.claude-sonnet-4-5-20250929-v1:0 | secrets | 1 secret scope, 1 repo |
+| 4 | acme-secure/infra/.github/workflows/codex.yml | codex-cli | maintainers: write access only | ▲ full\_auto | custom-endpoint llm-gw.acme.example; model default | read-only token, no secrets | 1 repo |
 
 ### acme-app/api/.github/workflows/claude-fix.yml (claude-code-action)
 
 - Who can start it: outsiders: people without push access: anyone on the internet on issue\_comment
 - What it holds: contents:write, id-token:write, pull-requests:write, secrets
 - What it reaches: 1 cloud role, 1 OIDC trust, 1 secret scope, 1 repo
+- Model (inferred): anthropic; model from:vars.CLAUDE\_MODEL; direct API key
 - Prompt injection: reads the triggering comment text
 - Approvals off: dangerously\_skip\_permissions
   1. Restrict who can start it: remove allowed\_non\_write\_users / allow-users (or allowed\_bots) so the action's write-access check applies, or move it off issue\_comment, or require approval for outside contributors (an environment with required reviewers).
@@ -88,6 +91,7 @@ Score counts confirmed reach only. A row grouped by cause shows the range of its
 - Who can start it: outsiders: people without push access: anyone on the internet on issue\_comment
 - What it holds: contents:write, pull-requests:write, secrets
 - What it reaches: 1 secret scope, 1 repo
+- Model (inferred): anthropic; model default; direct API key
 - Prompt injection: reads the triggering comment text
 - Approvals off: dangerously\_skip\_permissions
   1. Restrict who can start it: remove allowed\_non\_write\_users / allow-users (or allowed\_bots) so the action's write-access check applies, or move it off issue\_comment, or require approval for outside contributors (an environment with required reviewers).
@@ -101,6 +105,7 @@ Score counts confirmed reach only. A row grouped by cause shows the range of its
 - Who can start it: outsiders: people without push access: anyone on the internet on pull\_request\_target
 - What it holds: secrets
 - What it reaches: 1 secret scope, 1 repo
+- Model (inferred): aws-bedrock; model us.anthropic.claude-sonnet-4-5-20250929-v1:0
 - Prompt injection: reads the triggering pull request text
   1. Restrict who can start it: the agent has no actor check of its own, so move it off pull\_request\_target, check the actor's repository permission in a step before the agent runs, or require approval for outside contributors (an environment with required reviewers).
 
@@ -109,6 +114,7 @@ Score counts confirmed reach only. A row grouped by cause shows the range of its
 - Who can start it: maintainers: write access only
 - What it holds: read-only token, no secrets
 - What it reaches: 1 repo
+- Model (inferred): custom-endpoint llm-gw.acme.example; model default
 - Approvals off: full\_auto
   1. Drop full\_auto: keep the agent's own approval prompts and sandbox.
   2. Scope the allowed tools to what the job needs, for example --allowedTools "Bash(gh pr comment:\*)".
