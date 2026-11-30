@@ -3,6 +3,7 @@
 ```sh
 gop report --graph graph.json --out report.html
 gop report --graph new.json --previous old.json --out report.html   # opens with what changed
+gop report --graph graph.json --format json --out findings.json       # every finding, machine-readable
 ```
 
 The report is one self-contained HTML file: an inline style, the embedded graph data and one inline script, all pinned by a Content Security Policy (`default-src 'none'` plus the SHA-256 of the style and of the script, computed from the constants in `internal/report/assets.go`). It loads nothing from the network and works offline. Every section is server-rendered, so it reads the same with JavaScript off; the script adds the filters and the per-org views. `--format md` writes the same content as Markdown.
@@ -70,6 +71,20 @@ Each path item links to the filtered view for its principal (for example `#ev=co
 `--previous` refuses the snapshots `gop diff` refuses: another enterprise or another major schema version (exit 2). Without `--previous` the report has no banner.
 
 The GitHub Action passes `--previous` when `fail-on-reach-increase` downloaded a baseline. If the baseline cannot be compared, the Action writes the report without the banner.
+
+## Every finding as JSON: `--format json`
+
+`gop report --format json` (or `--out findings.json`) writes `gop.findings/v1` (JSON Schema in `schema/gop.findings.v1.schema.json`): every finding, with no top-N cap, plus the headline numbers, the rule counts and the coverage (the grouped rows of the Coverage section and every entry). Each finding has:
+
+- a stable `id`: the first 16 hex characters of SHA-256 over the rule and the finding's location (repo, workflow file and `uses:` value; repo and workflow file for the agent and bot-merge rules; the org for GOP002). The same value is the SARIF `gopFinding/v1` partial fingerprint and the `gop summary` `top[].id`. It changes when the rule, repo, workflow file or `uses:` value changes; it does not change with the run time, the order of findings, the evidence age, who reaches it or how much its fix removes (contract: `internal/findings`);
+- the rule and its name, severity, `evidence` (confirmed or possible) and `evidence_level` (live, inferred, audit, ...), `observed_at` (when its org was last read), org, repo, workflow, file and line;
+- the fix (`fix.id` as `gop suggest` names it, and `fix.spec` as `gop fix-plan` takes it) and what it removes (share of confirmed pairs and the terminal impact), and the principals that reach it.
+
+Names are included (it is a local file, unlike `gop summary`) and sanitized like the rest of the report. The output is streamed, one finding per line, and the same graph gives the same bytes.
+
+**Across runs:** `--previous` with `--format json` takes the previous run's `findings.json` (or an older `graph.json`). Each finding gets `status` `new` or `recurring` and `first_seen`, carried forward from the previous document; the previous run's findings that are gone are listed once under `closed` with `closed_at` (this run's `run_at`). A dashboard gets first seen, recurring and closed without diffing runs itself.
+
+The owning team of a finding is not in v1 yet.
 
 ## Org settings and hardening context
 

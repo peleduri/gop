@@ -21,3 +21,9 @@ var GraphV2 []byte
 //
 //go:embed gop.summary.v1.schema.json
 var SummaryV1 []byte
+
+// FindingsV1 is the JSON Schema (draft 2020-12) for gop.findings/v1, the
+// document gop report --format json writes.
+//
+//go:embed gop.findings.v1.schema.json
+var FindingsV1 []byte

@@ -8,14 +8,13 @@ package summary
 
 import (
 	"bytes"
-	"crypto/sha256"
-	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"regexp"
 	"strings"
 	"time"
 
+	"github.com/peleduri/gop/internal/findings"
 	"github.com/peleduri/gop/internal/graph"
 	"github.com/peleduri/gop/internal/sanitize"
 	"github.com/peleduri/gop/internal/sarif"
@@ -35,7 +34,7 @@ const DefaultTop = 20
 const MaxTop = 500
 
 // IDLength is the number of hex characters of a finding ID.
-const IDLength = 16
+const IDLength = findings.IDLength
 
 // Options tune Build.
 type Options struct {
@@ -136,7 +135,8 @@ type RuleCount struct {
 
 // TopFinding is one of the most severe findings.
 type TopFinding struct {
-	// ID is FindingID of the rule and the finding's edge endpoints.
+	// ID is the shared finding ID (findings.ID): the SARIF gopFinding/v1
+	// partialFingerprints value of the same finding.
 	ID       string `json:"id"`
 	Rule     string `json:"rule"`
 	Severity string `json:"severity"`
@@ -150,14 +150,11 @@ type TopFinding struct {
 	Org        string `json:"org,omitempty"`
 }
 
-// FindingID is the stable ID of a finding: the first IDLength hex characters
-// of the SHA-256 of the rule ID and the node IDs, NUL separated. It has no
-// salt, so it is the same on every run; it hides names from a casual reader
-// but a guessable name can be confirmed by hashing it (see docs/cloud.md).
-func FindingID(rule string, nodes ...string) string {
-	sum := sha256.Sum256([]byte(strings.Join(append([]string{rule}, nodes...), "\x00")))
-	return hex.EncodeToString(sum[:])[:IDLength]
-}
+// FindingID is the stable ID of a finding: findings.ID of the rule and its
+// location parts (the contract is documented there). It has no salt, so it
+// is the same on every run; it hides names from a casual reader but a
+// guessable name can be confirmed by hashing it (see docs/cloud.md).
+func FindingID(rule string, parts ...string) string { return findings.ID(rule, parts...) }
 
 // moreSuffix is the "(+N more)" a grouped SARIF edge ends with.
 var moreSuffix = regexp.MustCompile(` \(\+\d+ more\)$`)
@@ -190,7 +187,25 @@ func Build(g *graph.Graph, opts Options) (*Summary, error) {
 	if err != nil {
 		return nil, err
 	}
-	ix := graph.NewIndex(g)
+	return fromLog(g, graph.NewIndex(g), log, opts, top), nil
+}
+
+// FromLog is Build over a SARIF log already built from g with
+// IncludePossible and no Top or MinSeverity, and its index ix, so a caller
+// that needs both does not build the log twice. Options.Top is clamped to
+// MaxTop (0 is DefaultTop).
+func FromLog(g *graph.Graph, ix *graph.Index, log *sarif.Log, opts Options) *Summary {
+	top := opts.Top
+	switch {
+	case top <= 0:
+		top = DefaultTop
+	case top > MaxTop:
+		top = MaxTop
+	}
+	return fromLog(g, ix, log, opts, top)
+}
+
+func fromLog(g *graph.Graph, ix *graph.Index, log *sarif.Log, opts Options, top int) *Summary {
 	s := &Summary{
 		Schema: Version, Enterprise: sanitize.Truncate(g.Enterprise, sanitize.MaxValue),
 		GopVersion: sanitize.Truncate(opts.Version, 64), RunAt: g.CollectedAt.UTC(), Names: opts.Names,
@@ -249,7 +264,7 @@ func Build(g *graph.Graph, opts Options) (*Summary, error) {
 			s.Severities.add(r.Properties.Severity)
 		}
 		from, to := endpoints(r.Properties.Edge)
-		id := FindingID(r.RuleID, from, to)
+		id := r.PartialFingerprints[findings.IDKey]
 		if seen[id] || len(s.Top) >= top {
 			continue
 		}
@@ -268,7 +283,7 @@ func Build(g *graph.Graph, opts Options) (*Summary, error) {
 		}
 		s.Top = append(s.Top, f)
 	}
-	return s, nil
+	return s
 }
 
 // name is a GitHub-written name made safe for the summary: unsafe

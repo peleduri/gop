@@ -39,7 +39,9 @@ not listed below cannot appear, and adding one means a new schema version.
 | `truncated` | `top` was cut to stay under 64 KB |
 
 A finding `id` is the first 16 hex characters of SHA-256 over the rule ID and
-the node IDs of the finding's edge. It has no salt, so the same finding has
+the finding's location (repo, workflow file and `uses:` line, or the org): the
+same ID as the SARIF `gopFinding/v1` partial fingerprint and `gop report
+--format json` (the contract is in `internal/findings`). It has no salt, so the same finding has
 the same ID on every run (that is what makes trends work). It keeps names out
 of the summary, but it is not anonymization: anyone who can guess a repo and
 workflow name can hash it and confirm a match.

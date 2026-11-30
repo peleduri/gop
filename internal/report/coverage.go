@@ -86,7 +86,11 @@ func covOrg(scope string) string {
 }
 
 // coverageView groups cov for the Coverage section.
-func coverageView(cov []graph.Coverage) covView {
+func coverageView(cov []graph.Coverage) covView { return groupCoverage(cov, maxCovSingles) }
+
+// groupCoverage groups cov and keeps at most maxSingles single rows
+// (negative: all).
+func groupCoverage(cov []graph.Coverage, maxSingles int) covView {
 	v := covView{Total: len(cov)}
 	if len(cov) == 0 {
 		return v
@@ -133,9 +137,9 @@ func coverageView(cov []graph.Coverage) covView {
 		}
 		return grouped[i].Where < grouped[j].Where
 	})
-	if len(singles) > maxCovSingles {
-		v.More = len(singles) - maxCovSingles
-		singles = singles[:maxCovSingles]
+	if maxSingles >= 0 && len(singles) > maxSingles {
+		v.More = len(singles) - maxSingles
+		singles = singles[:maxSingles]
 	}
 	v.Rows = append(grouped, singles...)
 	if v.More > 0 {

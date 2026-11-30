@@ -64,7 +64,7 @@ Usage:
               [--app-id N --app-key-file PATH [--parallel N]]
   gop demo    [--size small|medium|large] [--seed N] [--out graph.json]
   gop serve   --graph graph.json | --demo  [--baseline old.json]
-  gop report  --graph graph.json | --demo  --out report.html [--format html|md] [--top N] [--rows N]
+  gop report  --graph graph.json | --demo  --out report.html [--format html|md|json] [--top N] [--rows N]
               [--previous old.json] [--owner-threshold N]
   gop paths   --graph graph.json --from <principal> [--to <node>]
   gop who     --graph graph.json --target <node>
@@ -680,9 +680,9 @@ func (a *app) cmdReport(args []string) error {
 	fs := a.flags("report")
 	gp := graphFlag(fs)
 	out := fs.String("out", "", `path to write the report ("-" for stdout)`)
-	format := fs.String("format", "", "html or md (default html, or md when --out ends in .md)")
+	format := fs.String("format", "", "html, md or json (default html, or md / json when --out ends in .md / .json); json lists every finding with its stable ID (gop.findings/v1)")
 	top := fs.Int("top", 10, "principals in the risks table and paths section")
-	prev := fs.String("previous", "", "older graph.json: open the report with what changed since it (gop diff)")
+	prev := fs.String("previous", "", "older graph.json: open the report with what changed since it (gop diff); with --format json also an older findings.json: mark each finding new or recurring and list the closed ones")
 	ownerT := fs.Int("owner-threshold", graph.DefaultOwnerThreshold, "the suggested reduce_owners fix removes standing ownership from accounts that own this many orgs or more")
 	rows := fs.Int("rows", report.DefaultRows, "rows in each long section (issues, AI agents in CI, pinned actions, repos on the top paths); 0 lists every row")
 	useDemo := demoFlag(fs)
@@ -695,12 +695,15 @@ func (a *app) cmdReport(args []string) error {
 	f := strings.ToLower(*format)
 	if f == "" {
 		f = "html"
-		if strings.HasSuffix(strings.ToLower(*out), ".md") {
+		switch {
+		case strings.HasSuffix(strings.ToLower(*out), ".md"):
 			f = "md"
+		case strings.HasSuffix(strings.ToLower(*out), ".json"):
+			f = "json"
 		}
 	}
-	if f != "html" && f != "md" {
-		return usagef("report: --format must be html or md, got %q", *format)
+	if f != "html" && f != "md" && f != "json" {
+		return usagef("report: --format must be html, md or json, got %q", *format)
 	}
 	if *top <= 0 {
 		return usagef("report: --top must be positive, got %d", *top)
@@ -719,7 +722,13 @@ func (a *app) cmdReport(args []string) error {
 		return err
 	}
 	opts := report.Options{Format: f, Top: *top, Version: version, OwnerThreshold: *ownerT, Rows: *rows}
-	if strings.TrimSpace(*prev) != "" {
+	if strings.TrimSpace(*prev) != "" && f == "json" {
+		pf, err := loadPreviousFindings(*prev, version)
+		if err != nil {
+			return codeError{exitUsage, fmt.Errorf("report: --previous %s: %w", *prev, err)}
+		}
+		opts.PreviousFindings = pf
+	} else if strings.TrimSpace(*prev) != "" {
 		old, err := graph.LoadFile(*prev)
 		if err != nil {
 			return codeError{exitUsage, fmt.Errorf("report: load %s: %w", *prev, err)}
@@ -733,6 +742,30 @@ func (a *app) cmdReport(args []string) error {
 	return a.writeFile(*out, func(w io.Writer) error {
 		return report.Render(w, g, opts)
 	})
+}
+
+// loadPreviousFindings reads --previous for gop report --format json: a
+// findings.json (gop.findings/v1) written by an earlier run, or an older
+// graph.json whose findings are computed here.
+func loadPreviousFindings(path, version string) (*report.FindingsDoc, error) {
+	raw, err := os.ReadFile(path) // #nosec G304 -- a path the user passed
+	if err != nil {
+		return nil, err
+	}
+	var head struct {
+		Schema string `json:"schema"`
+	}
+	if err := json.Unmarshal(raw, &head); err != nil {
+		return nil, err
+	}
+	if head.Schema == report.FindingsVersion {
+		return report.ReadFindings(bytes.NewReader(raw))
+	}
+	old, err := graph.Load(bytes.NewReader(raw))
+	if err != nil {
+		return nil, err
+	}
+	return report.BuildFindings(old, version)
 }
 
 func (a *app) cmdPaths(args []string) error {

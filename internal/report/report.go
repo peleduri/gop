@@ -20,7 +20,7 @@ import (
 
 // Options tune the report.
 type Options struct {
-	Format    string // "html" (default) or "md"
+	Format    string // "html" (default), "md" or "json" (FindingsDoc)
 	Top       int    // principals in the risks table and paths section (default 10)
 	FixBudget int    // suggested fixes (default 5)
 	Version   string // gop version for the footer
@@ -35,6 +35,10 @@ type Options struct {
 	// capped section keeps its best rows, says how many it left out, and
 	// its counts stay exact.
 	Rows int
+	// PreviousFindings is the previous run for Format json (gop report
+	// --format json --previous): every finding gets a status and
+	// first_seen, and the closed ones are listed. Nil: no lifecycle.
+	PreviousFindings *FindingsDoc
 }
 
 // DefaultRows is how many rows each long section lists by default.
@@ -78,6 +82,16 @@ func Render(w io.Writer, g *graph.Graph, opts Options) error {
 	if opts.Version == "" {
 		opts.Version = "dev"
 	}
+	if strings.EqualFold(opts.Format, "json") {
+		doc, err := BuildFindings(g, opts.Version)
+		if err != nil {
+			return err
+		}
+		if opts.PreviousFindings != nil {
+			doc.ApplyPrevious(opts.PreviousFindings)
+		}
+		return WriteFindings(w, doc)
+	}
 	d := build(g, opts)
 	switch strings.ToLower(opts.Format) {
 	case "", "html":
@@ -97,7 +111,7 @@ func Render(w io.Writer, g *graph.Graph, opts Options) error {
 	case "md", "markdown":
 		return writeMarkdown(w, d)
 	}
-	return fmt.Errorf("report: unknown format %q (want html or md)", opts.Format)
+	return fmt.Errorf("report: unknown format %q (want html, md or json)", opts.Format)
 }
 
 type data struct {

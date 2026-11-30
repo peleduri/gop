@@ -1,0 +1,184 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/peleduri/gop/schema/gop.findings.v1.schema.json",
+  "title": "gop findings (gop.findings/v1)",
+  "description": "findings.json written by gop report --format json: every finding of one graph with its stable ID, the headline numbers and the coverage, for dashboards and run-to-run tracking. Names are included (a local file, unlike gop summary) and sanitized. The Go source of truth is internal/report/findings.go; the ID contract is in internal/findings. A new field means a new schema version.",
+  "type": "object",
+  "required": ["schema", "enterprise", "gop_version", "run_at", "headline", "rules", "coverage", "findings"],
+  "additionalProperties": false,
+  "properties": {
+    "schema": {"const": "gop.findings/v1"},
+    "enterprise": {"type": "string"},
+    "gop_version": {"type": "string"},
+    "run_at": {"description": "When the graph was collected (its collected_at, RFC 3339).", "type": "string", "format": "date-time"},
+    "previous_run_at": {"description": "run_at of the previous run (--previous); absent without one.", "type": "string", "format": "date-time"},
+    "headline": {
+      "type": "object",
+      "required": ["non_human_actors", "merge_without_human", "merge_without_human_confirmed", "merge_without_human_possible", "outsider_triggerable_agents", "dangerous_mode_agents", "pairs", "severities", "findings", "possible", "partial"],
+      "additionalProperties": false,
+      "properties": {
+        "non_human_actors": {"type": "integer"},
+        "merge_without_human": {"type": "integer"},
+        "merge_without_human_confirmed": {"type": "integer"},
+        "merge_without_human_possible": {"type": "integer"},
+        "outsider_triggerable_agents": {"type": "integer"},
+        "dangerous_mode_agents": {"type": "integer"},
+        "pairs": {
+          "type": "object",
+          "required": ["confirmed", "possible"],
+          "additionalProperties": false,
+          "properties": {"confirmed": {"type": "integer"}, "possible": {"type": "integer"}}
+        },
+        "severities": {"description": "Confirmed findings by severity.", "$ref": "#/$defs/Severities"},
+        "findings": {"description": "SARIF results, confirmed and possible.", "type": "integer"},
+        "possible": {"description": "Findings that hold only through a hop that is not visible.", "type": "integer"},
+        "partial": {"description": "The collection stopped early.", "type": "boolean"}
+      }
+    },
+    "rules": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["id", "name", "confirmed", "possible", "severities"],
+        "additionalProperties": false,
+        "properties": {
+          "id": {"$ref": "#/$defs/RuleID"},
+          "name": {"type": "string", "pattern": "^[a-z-]+$"},
+          "confirmed": {"type": "integer"},
+          "possible": {"type": "integer"},
+          "severities": {"$ref": "#/$defs/Severities"}
+        }
+      }
+    },
+    "coverage": {
+      "type": "object",
+      "required": ["line", "total", "groups", "entries"],
+      "additionalProperties": false,
+      "properties": {
+        "line": {"description": "The report's one-line coverage count.", "type": "string"},
+        "total": {"description": "Coverage entries in the graph.", "type": "integer"},
+        "groups": {
+          "description": "The report's Coverage rows: one per (org, reason, access that fixes it), then the single entries, none left out.",
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["where", "facts", "n", "reason", "needs_fix", "single"],
+            "additionalProperties": false,
+            "properties": {
+              "where": {"type": "string"},
+              "org": {"type": "string"},
+              "facts": {"type": "string"},
+              "n": {"type": "integer"},
+              "reason": {"type": "string"},
+              "needs_fix": {"type": "string"},
+              "single": {"type": "boolean"}
+            }
+          }
+        },
+        "entries": {
+          "description": "Every coverage entry of the graph.",
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["scope", "fact", "reason", "needs_fix"],
+            "additionalProperties": false,
+            "properties": {
+              "scope": {"type": "string"},
+              "fact": {"type": "string"},
+              "reason": {"type": "string"},
+              "needs_fix": {"type": "string"}
+            }
+          }
+        }
+      }
+    },
+    "closed": {"description": "Findings of the previous run that this run does not have, each listed once (--previous only).", "type": "array", "items": {"$ref": "#/$defs/Finding"}},
+    "findings": {"description": "Every finding, most severe first, confirmed before possible, then by rule and ID.", "type": "array", "items": {"$ref": "#/$defs/Finding"}}
+  },
+  "$defs": {
+    "RuleID": {"type": "string", "pattern": "^GOP[0-9]{3}$"},
+    "Severity": {"enum": ["critical", "high", "medium", "low"]},
+    "Severities": {
+      "type": "object",
+      "required": ["critical", "high", "medium", "low"],
+      "additionalProperties": false,
+      "properties": {
+        "critical": {"type": "integer"},
+        "high": {"type": "integer"},
+        "medium": {"type": "integer"},
+        "low": {"type": "integer"}
+      }
+    },
+    "Finding": {
+      "type": "object",
+      "required": ["id", "rule", "rule_name", "severity", "evidence", "evidence_level", "message", "edge", "fix", "removes", "confirmed_principals", "possible_principals"],
+      "additionalProperties": false,
+      "properties": {
+        "id": {"description": "Stable finding ID (internal/findings): first 16 hex characters of SHA-256(rule ID, NUL, location parts); equal to the SARIF gopFinding/v1 partialFingerprints value and the gop summary top[].id.", "type": "string", "pattern": "^[0-9a-f]{16}$"},
+        "rule": {"$ref": "#/$defs/RuleID"},
+        "rule_name": {"type": "string"},
+        "severity": {"$ref": "#/$defs/Severity"},
+        "evidence": {"enum": ["confirmed", "possible"]},
+        "evidence_level": {"description": "Evidence of the finding's edge.", "type": "string"},
+        "observed_at": {"description": "When the finding's org was last read.", "type": "string", "format": "date-time"},
+        "org": {"type": "string"},
+        "repo": {"type": "string"},
+        "workflow": {"description": "owner/repo/path of the workflow file.", "type": "string"},
+        "file": {"description": "Repo-relative file of the finding.", "type": "string"},
+        "line": {"type": "integer"},
+        "message": {"type": "string"},
+        "edge": {"description": "The fixable edge, as from KIND to.", "type": "string"},
+        "fix": {
+          "type": "object",
+          "required": ["id", "spec"],
+          "additionalProperties": false,
+          "properties": {
+            "id": {"description": "gop fix ID, e.g. pin:action:acme-actions/deploy@main.", "type": "string"},
+            "spec": {
+              "description": "The fix as gop fix-plan takes it.",
+              "type": "object",
+              "required": ["type"],
+              "additionalProperties": false,
+              "properties": {
+                "type": {"type": "string"},
+                "action": {"type": "string"},
+                "org": {"type": "string"},
+                "to": {"type": "string"},
+                "workflow": {"type": "string"},
+                "repo": {"type": "string"},
+                "threshold": {"type": "integer"}
+              }
+            }
+          }
+        },
+        "removes": {
+          "type": "object",
+          "required": ["reach_pct", "terminals"],
+          "additionalProperties": false,
+          "properties": {
+            "reach_pct": {"description": "Share of confirmed (principal, repo) pairs the fix removes.", "type": "number"},
+            "terminals": {
+              "type": "object",
+              "required": ["oidc", "secrets", "runners", "cloud_targets", "repos"],
+              "additionalProperties": false,
+              "properties": {
+                "oidc": {"type": "integer"},
+                "secrets": {"type": "integer"},
+                "runners": {"type": "integer"},
+                "cloud_targets": {"type": "integer"},
+                "repos": {"type": "integer"}
+              }
+            }
+          }
+        },
+        "confirmed_principals": {"type": "array", "items": {"type": "string"}},
+        "possible_principals": {"type": "array", "items": {"type": "string"}},
+        "advisories": {"type": "array", "items": {"type": "string"}},
+        "agent": {"type": "string"},
+        "status": {"description": "With --previous only.", "enum": ["new", "recurring", "closed"]},
+        "first_seen": {"description": "With --previous only: run_at of the first run that had this finding.", "type": "string", "format": "date-time"},
+        "closed_at": {"description": "Closed findings only: run_at of the run that no longer had it.", "type": "string", "format": "date-time"}
+      }
+    }
+  }
+}

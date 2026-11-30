@@ -7,6 +7,18 @@ flags may change in minor releases.
 
 ## [Unreleased]
 ### Added
+- `gop report --format json` writes every finding (`gop.findings/v1`, JSON
+  Schema in `schema/`) with a stable ID, rule, severity, evidence, org, repo,
+  workflow, `observed_at`, the fix and what it removes, plus the headline
+  numbers and the coverage (grouped and every entry). With `--previous` (an
+  older findings.json or graph.json) each finding is `new` or `recurring`
+  with `first_seen` carried forward, and gone findings are listed once as
+  `closed`. The output is streamed and byte-identical for the same graph.
+- One finding ID for every output (`internal/findings`): SARIF results get a
+  `gopFinding/v1` partial fingerprint (the existing `gopFixableEdge/v1` is
+  unchanged) and `gop summary` `top[].id` uses the same value. Summary IDs
+  of earlier runs change once: they hashed the edge endpoints, now the
+  finding's location.
 - `gop collect` progress covers every phase of the run: each progress line
   says the phase position (`phase 5/16 workflows 1200/3000 repos`), the
   nine phases that were silent (actions access, refs, tag immutability,

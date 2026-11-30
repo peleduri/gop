@@ -106,140 +106,140 @@
   "findings": 28,
   "top": [
     {
-      "id": "e952c6be0203afd7",
+      "id": "7609defb5e6ebb2c",
       "rule": "GOP003",
       "severity": "critical",
       "possible": false,
       "reach_removed_pct": 0
     },
     {
-      "id": "7cfc3653487383ef",
+      "id": "67c97caf9cb0a689",
       "rule": "GOP004",
       "severity": "critical",
       "possible": false,
       "reach_removed_pct": 0
     },
     {
-      "id": "74c4b205113fef25",
-      "rule": "GOP004",
-      "severity": "high",
-      "possible": false,
-      "reach_removed_pct": 0
-    },
-    {
-      "id": "455a3cfcd8f6d2a8",
+      "id": "215597c994a852b5",
       "rule": "GOP004",
       "severity": "high",
       "possible": false,
       "reach_removed_pct": 0
     },
     {
-      "id": "9ab7fee207a4c01e",
+      "id": "9d27ea1eda212608",
+      "rule": "GOP004",
+      "severity": "high",
+      "possible": false,
+      "reach_removed_pct": 0
+    },
+    {
+      "id": "bc80c56048d6c14c",
       "rule": "GOP001",
       "severity": "critical",
       "possible": false,
       "reach_removed_pct": 18.3
     },
     {
-      "id": "12e500e971ae14b6",
+      "id": "205c10b161ab617d",
       "rule": "GOP001",
       "severity": "critical",
       "possible": false,
       "reach_removed_pct": 18.3
     },
     {
-      "id": "d1094a2a28ed53b1",
+      "id": "3b8490b5f198af2e",
       "rule": "GOP001",
       "severity": "critical",
       "possible": false,
       "reach_removed_pct": 18.3
     },
     {
-      "id": "dde1259f9e4afdb1",
+      "id": "52192dc247d53af7",
       "rule": "GOP001",
       "severity": "critical",
       "possible": false,
       "reach_removed_pct": 18.3
     },
     {
-      "id": "22f6ce80c130b964",
+      "id": "1092545f2c10e5c8",
       "rule": "GOP002",
       "severity": "critical",
       "possible": false,
       "reach_removed_pct": 8.6
     },
     {
-      "id": "090029f1b96e3f8a",
+      "id": "462abc3a80470017",
       "rule": "GOP005",
       "severity": "critical",
       "possible": false,
       "reach_removed_pct": 0
     },
     {
-      "id": "b61f4d15b3eb8430",
+      "id": "abc087b74d8d3df0",
       "rule": "GOP005",
       "severity": "critical",
       "possible": false,
       "reach_removed_pct": 0
     },
     {
-      "id": "cc2e195ffb1fd517",
+      "id": "4f9f4daed17fc4b9",
       "rule": "GOP001",
       "severity": "high",
       "possible": false,
       "reach_removed_pct": 18.3
     },
     {
-      "id": "8c178790a6a60a9f",
+      "id": "4a065b4a6cd9eb39",
       "rule": "GOP001",
       "severity": "high",
       "possible": false,
       "reach_removed_pct": 18.3
     },
     {
-      "id": "c4ce2764c9a08d7c",
+      "id": "8e473de8f4b8b274",
       "rule": "GOP001",
       "severity": "high",
       "possible": false,
       "reach_removed_pct": 18.3
     },
     {
-      "id": "c9f3a3e34d2dac2e",
+      "id": "93efc497ecb85b10",
       "rule": "GOP001",
       "severity": "medium",
       "possible": false,
       "reach_removed_pct": 18.3
     },
     {
-      "id": "3522e4f6a1a49532",
+      "id": "dffc601e67a33f56",
       "rule": "GOP001",
       "severity": "medium",
       "possible": false,
       "reach_removed_pct": 18.3
     },
     {
-      "id": "1a2196022c88312b",
+      "id": "164ce1c71c0ee7e8",
       "rule": "GOP001",
       "severity": "medium",
       "possible": false,
       "reach_removed_pct": 18.3
     },
     {
-      "id": "0d72f11d94c188c5",
+      "id": "70d6376e36bf7869",
       "rule": "GOP001",
       "severity": "medium",
       "possible": false,
       "reach_removed_pct": 18.3
     },
     {
-      "id": "3aa4bf990025f929",
+      "id": "1dc89d75f22a6987",
       "rule": "GOP001",
       "severity": "medium",
       "possible": false,
       "reach_removed_pct": 18.3
     },
     {
-      "id": "78a19192bc62ff19",
+      "id": "2f59786cf9707070",
       "rule": "GOP001",
       "severity": "medium",
       "possible": false,

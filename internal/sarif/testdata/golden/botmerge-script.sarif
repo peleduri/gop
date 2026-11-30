@@ -201,6 +201,7 @@
             }
           ],
           "partialFingerprints": {
+            "gopFinding/v1": "721b2d975a26ed5d",
             "gopFixableEdge/v1": "721b2d975a26ed5de27573ed85384a1c778149ba737f5854f6d05ee1fb9a1e5d"
           },
           "properties": {
@@ -258,6 +259,7 @@
             }
           ],
           "partialFingerprints": {
+            "gopFinding/v1": "da7a38fdb5c664eb",
             "gopFixableEdge/v1": "da7a38fdb5c664eb410973d34c3e384dca2c8522cd1cecbc4172b714b904a7e3"
           },
           "properties": {
@@ -305,6 +307,7 @@
             }
           ],
           "partialFingerprints": {
+            "gopFinding/v1": "1092545f2c10e5c8",
             "gopFixableEdge/v1": "1092545f2c10e5c82a4465d7690d85f78cdb4310b547c379de3d4dfc8065f725"
           },
           "properties": {
@@ -359,6 +362,7 @@
             }
           ],
           "partialFingerprints": {
+            "gopFinding/v1": "31301032466289a1",
             "gopFixableEdge/v1": "31301032466289a1bcb92b3f5bf5d4675f3a79ceb0bc0348aaba40c88de3eab0"
           },
           "properties": {
@@ -412,6 +416,7 @@
             }
           ],
           "partialFingerprints": {
+            "gopFinding/v1": "cd483313b5c63988",
             "gopFixableEdge/v1": "cd483313b5c63988fa3b57bc67576d1bb1e7a0471c2eecec1c6285804e404713"
           },
           "properties": {
@@ -468,6 +473,7 @@
             }
           ],
           "partialFingerprints": {
+            "gopFinding/v1": "5d34145b54cb4b0c",
             "gopFixableEdge/v1": "5d34145b54cb4b0c73e8224702c8f45245edd1ca051652fbe75b384c46f60563"
           },
           "properties": {
@@ -524,6 +530,7 @@
             }
           ],
           "partialFingerprints": {
+            "gopFinding/v1": "bc80c56048d6c14c",
             "gopFixableEdge/v1": "bc80c56048d6c14c67154850a294c1875d4d0d3b83c965d4831ab669201751b1"
           },
           "properties": {
@@ -580,6 +587,7 @@
             }
           ],
           "partialFingerprints": {
+            "gopFinding/v1": "5fad54fd34f251df",
             "gopFixableEdge/v1": "5fad54fd34f251dfd60a8f18c7424d421640327b1b7d49ea0d8edeccb3161f17"
           },
           "properties": {
@@ -635,6 +643,7 @@
             }
           ],
           "partialFingerprints": {
+            "gopFinding/v1": "abc087b74d8d3df0",
             "gopFixableEdge/v1": "abc087b74d8d3df03ea83de37c762afd47640553a24969de1bf021bfa4915967"
           },
           "properties": {
@@ -697,6 +706,7 @@
             }
           ],
           "partialFingerprints": {
+            "gopFinding/v1": "66b9468e4b9f8d25",
             "gopFixableEdge/v1": "66b9468e4b9f8d255be3c3c3b4256b8b087ef794b854091c5277fd7db556b10a"
           },
           "properties": {
@@ -753,6 +763,7 @@
             }
           ],
           "partialFingerprints": {
+            "gopFinding/v1": "0992c6af530119bf",
             "gopFixableEdge/v1": "0992c6af530119bf92b42dff122606942787269d266feaba517766068675fecd"
           },
           "properties": {
@@ -809,6 +820,7 @@
             }
           ],
           "partialFingerprints": {
+            "gopFinding/v1": "b067b976065b592b",
             "gopFixableEdge/v1": "b067b976065b592b863805b332b50e3e0842049ed5de7932ca7886e70ddd59e3"
           },
           "properties": {
@@ -854,6 +866,7 @@
             }
           ],
           "partialFingerprints": {
+            "gopFinding/v1": "991fc145a2b1821c",
             "gopFixableEdge/v1": "991fc145a2b1821c8eb35a8f2b19d902b8585628d60307a17b7295965e89bf2c"
           },
           "properties": {
@@ -909,6 +922,7 @@
             }
           ],
           "partialFingerprints": {
+            "gopFinding/v1": "fb48c2b3eeee1c48",
             "gopFixableEdge/v1": "fb48c2b3eeee1c48dbc7d9312f648bd05c310c4ee77e9bf2ebb83416863641bb"
           },
           "properties": {
@@ -963,6 +977,7 @@
             }
           ],
           "partialFingerprints": {
+            "gopFinding/v1": "66b9468e4b9f8d25",
             "gopFixableEdge/v1": "66b9468e4b9f8d255be3c3c3b4256b8b087ef794b854091c5277fd7db556b10a"
           },
           "properties": {
