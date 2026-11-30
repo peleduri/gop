@@ -198,6 +198,7 @@
             }
           ],
           "partialFingerprints": {
+            "gopFinding/v1": "bc80c56048d6c14c",
             "gopFixableEdge/v1": "bc80c56048d6c14c67154850a294c1875d4d0d3b83c965d4831ab669201751b1"
           },
           "properties": {
@@ -248,6 +249,7 @@
             }
           ],
           "partialFingerprints": {
+            "gopFinding/v1": "a9a316cdad048da8",
             "gopFixableEdge/v1": "a9a316cdad048da8edfb72b79dd11e154eef2f03e55045a05b5e4ef8289974c1"
           },
           "properties": {
@@ -293,6 +295,7 @@
             }
           ],
           "partialFingerprints": {
+            "gopFinding/v1": "1092545f2c10e5c8",
             "gopFixableEdge/v1": "1092545f2c10e5c82a4465d7690d85f78cdb4310b547c379de3d4dfc8065f725"
           },
           "properties": {
@@ -344,6 +347,7 @@
             }
           ],
           "partialFingerprints": {
+            "gopFinding/v1": "4f9f4daed17fc4b9",
             "gopFixableEdge/v1": "4f9f4daed17fc4b9388219bfa3e2f1a9daee9fd89a533b46490c7ff28c464640"
           },
           "properties": {
@@ -394,6 +398,7 @@
             }
           ],
           "partialFingerprints": {
+            "gopFinding/v1": "4a065b4a6cd9eb39",
             "gopFixableEdge/v1": "4a065b4a6cd9eb39fbd463c51e5899d603aa4b78dd98f2175c4e3885bf75be47"
           },
           "properties": {
@@ -444,6 +449,7 @@
             }
           ],
           "partialFingerprints": {
+            "gopFinding/v1": "93efc497ecb85b10",
             "gopFixableEdge/v1": "93efc497ecb85b1044b3a72c9d72b50cb0398fc7293d0bbd5907e5bbc1fdaa4a"
           },
           "properties": {
@@ -494,6 +500,7 @@
             }
           ],
           "partialFingerprints": {
+            "gopFinding/v1": "dffc601e67a33f56",
             "gopFixableEdge/v1": "dffc601e67a33f563ee9523464973072929479e9beb12ea572cfd23f5732a52b"
           },
           "properties": {
@@ -544,6 +551,7 @@
             }
           ],
           "partialFingerprints": {
+            "gopFinding/v1": "164ce1c71c0ee7e8",
             "gopFixableEdge/v1": "164ce1c71c0ee7e8c7090a6ff0aa4c6821b436d2f55dc8e8a2e65b611675c672"
           },
           "properties": {
@@ -594,6 +602,7 @@
             }
           ],
           "partialFingerprints": {
+            "gopFinding/v1": "70d6376e36bf7869",
             "gopFixableEdge/v1": "70d6376e36bf7869cc8a8e72a4f408347d9a8c2a918a329501f16093807c9953"
           },
           "properties": {
@@ -644,6 +653,7 @@
             }
           ],
           "partialFingerprints": {
+            "gopFinding/v1": "1dc89d75f22a6987",
             "gopFixableEdge/v1": "1dc89d75f22a6987612b9f90c78a93e4acc1c6f42aaa9612189a95223e0f82c0"
           },
           "properties": {
@@ -694,6 +704,7 @@
             }
           ],
           "partialFingerprints": {
+            "gopFinding/v1": "2f59786cf9707070",
             "gopFixableEdge/v1": "2f59786cf97070706bb6c950371c1d37fc87d2c71f47b59d6d1faf81e0ea2e51"
           },
           "properties": {
@@ -744,6 +755,7 @@
             }
           ],
           "partialFingerprints": {
+            "gopFinding/v1": "a8dc0ef64890f80a",
             "gopFixableEdge/v1": "a8dc0ef64890f80a2b596685d37a90cf52af9cdc6097c43282d5a58948706d13"
           },
           "properties": {

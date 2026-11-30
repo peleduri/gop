@@ -8,6 +8,10 @@ import (
 )
 
 var (
+	findingsOnce sync.Once
+	findingsC    *compiled
+	findingsErr  error
+
 	summaryOnce sync.Once
 	summaryC    *compiled
 	summaryErr  error
@@ -26,6 +30,22 @@ func ValidateSummary(data []byte) ([]Problem, error) {
 		return []Problem{{Pointer: "", Message: "not valid JSON: " + err.Error()}}, nil
 	}
 	ps := summaryC.validate(summaryC.root, doc, "")
+	sortProblems(ps)
+	return ps, nil
+}
+
+// ValidateFindings checks a serialized gop.findings/v1 document (gop report
+// --format json) against schema/gop.findings.v1.schema.json.
+func ValidateFindings(data []byte) ([]Problem, error) {
+	findingsOnce.Do(func() { findingsC, findingsErr = compile(pub.FindingsV1) })
+	if findingsErr != nil {
+		return nil, findingsErr
+	}
+	var doc any
+	if err := json.Unmarshal(data, &doc); err != nil {
+		return []Problem{{Pointer: "", Message: "not valid JSON: " + err.Error()}}, nil
+	}
+	ps := findingsC.validate(findingsC.root, doc, "")
 	sortProblems(ps)
 	return ps, nil
 }

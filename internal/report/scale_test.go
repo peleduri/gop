@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/peleduri/gop/internal/demo"
 	"github.com/peleduri/gop/internal/graph"
 )
 
@@ -140,5 +141,31 @@ func BenchmarkRenderLarge(b *testing.B) {
 			}
 			b.ReportMetric(float64(n)/(1<<20), "MB/page")
 		})
+	}
+}
+
+// TestFindingsJSONScale: gop report --format json on gop demo --size large
+// (60 orgs, about 10,000 repos) stays under 50 MB and 2 minutes and lists
+// every finding. The time goes to gop sarif's per-fix what-if scoring,
+// shared with gop sarif and gop summary.
+func TestFindingsJSONScale(t *testing.T) {
+	if testing.Short() {
+		t.Skip("large demo graph in -short mode")
+	}
+	g := demo.Generate(demo.Options{Seed: 1, Size: demo.SizeLarge})
+	r := renderMeasured(t, g, "json")
+	t.Logf("json: %d bytes, peak heap %d MB over the graph, %s", len(r.out), r.peak>>20, r.wall.Round(time.Millisecond))
+	if len(r.out) > 50<<20 {
+		t.Errorf("findings JSON is %d bytes, budget 50 MB", len(r.out))
+	}
+	if !raceEnabled && r.wall > 2*time.Minute {
+		t.Errorf("findings JSON took %s, budget 2 minutes", r.wall)
+	}
+	doc, err := ReadFindings(bytes.NewReader(r.out))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(doc.Findings) == 0 || doc.Headline.Findings < len(doc.Findings) {
+		t.Errorf("%d findings of %d results", len(doc.Findings), doc.Headline.Findings)
 	}
 }

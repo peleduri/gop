@@ -9,7 +9,6 @@
 package sarif
 
 import (
-	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
@@ -20,6 +19,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/peleduri/gop/internal/findings"
 	"github.com/peleduri/gop/internal/fixplan"
 	"github.com/peleduri/gop/internal/graph"
 	"github.com/peleduri/gop/internal/mcpserver"
@@ -581,9 +581,12 @@ func union(a, b graph.Reached) graph.Reached {
 	}
 }
 
-func fingerprint(parts ...string) string {
-	sum := sha256.Sum256([]byte(strings.Join(parts, "\x00")))
-	return hex.EncodeToString(sum[:])
+// fingerprints are a result's partialFingerprints: the full SHA-256 of the
+// rule and its location parts under FingerprintKey, and the shared finding
+// ID (findings.ID, the same as gop summary and gop report --format json)
+// under findings.IDKey.
+func fingerprints(rule string, parts ...string) map[string]string {
+	return map[string]string{FingerprintKey: hex.EncodeToString(findings.Digest(rule, parts...)), findings.IDKey: findings.ID(rule, parts...)}
 }
 
 func nonNil(s []string) []string {
@@ -744,7 +747,7 @@ func (en *engine) pinResults(f graph.PinRef) []Result {
 			RuleID: RuleMutableRef, RuleIndex: ruleIndex(RuleMutableRef), Level: level(sev, possible),
 			Message:             Message{Text: msg},
 			Locations:           []Location{loc},
-			PartialFingerprints: map[string]string{FingerprintKey: fingerprint(RuleMutableRef, s.Repo, s.File, uses)},
+			PartialFingerprints: fingerprints(RuleMutableRef, s.Repo, s.File, uses),
 			Properties: Properties{
 				Severity: sev, Repository: s.Repo, Edge: s.Edge, Evidence: ev, Possible: possible,
 				ConfirmedPrincipals: nonNil(c), PossiblePrincipals: nonNil(p), Terminals: t,
@@ -852,7 +855,7 @@ func (en *engine) advisoryResults(action string) []Result {
 			RuleID: RuleAdvisory, RuleIndex: ruleIndex(RuleAdvisory), Level: level(sev, s.possible),
 			Message:             Message{Text: msg},
 			Locations:           []Location{loc},
-			PartialFingerprints: map[string]string{FingerprintKey: fingerprint(RuleAdvisory, s.repo, s.file, uses)},
+			PartialFingerprints: fingerprints(RuleAdvisory, s.repo, s.file, uses),
 			Properties: Properties{
 				Severity: sev, Repository: s.repo, Edge: s.edge, Evidence: ev, Possible: s.possible,
 				ConfirmedPrincipals: []string{}, PossiblePrincipals: []string{}, Terminals: t,
@@ -945,7 +948,7 @@ func (en *engine) agentResult(w string) (Result, bool) {
 		RuleID: RuleAgent, RuleIndex: ruleIndex(RuleAgent), Level: level(sev, possible),
 		Message:             Message{Text: msg},
 		Locations:           []Location{loc},
-		PartialFingerprints: map[string]string{FingerprintKey: fingerprint(RuleAgent, repo, file)},
+		PartialFingerprints: fingerprints(RuleAgent, repo, file),
 		Properties: Properties{
 			Severity: sev, Repository: repo, Edge: at.From + " " + string(at.Kind) + " " + at.To, Evidence: ev, Possible: possible,
 			ConfirmedPrincipals: nonNil(conf), PossiblePrincipals: nonNil(poss), Terminals: t,
@@ -1038,7 +1041,7 @@ func (en *engine) memoryResult(w string) (Result, bool) {
 		RuleID: RuleAgentMemory, RuleIndex: ruleIndex(RuleAgentMemory), Level: level(sev, possible),
 		Message:             Message{Text: msg},
 		Locations:           []Location{loc},
-		PartialFingerprints: map[string]string{FingerprintKey: fingerprint(RuleAgentMemory, repo, file)},
+		PartialFingerprints: fingerprints(RuleAgentMemory, repo, file),
 		Properties: Properties{
 			Severity: sev, Repository: repo, Edge: at.From + " " + string(at.Kind) + " " + at.To, Evidence: ev, Possible: possible,
 			ConfirmedPrincipals: nonNil(conf), PossiblePrincipals: nonNil(poss), Terminals: t,
@@ -1119,7 +1122,7 @@ func (en *engine) botMergeResult(repoID string) (Result, bool) {
 		RuleID: RuleBotSelfMerge, RuleIndex: ruleIndex(RuleBotSelfMerge), Level: level(sev, possible),
 		Message:             Message{Text: msg},
 		Locations:           []Location{loc},
-		PartialFingerprints: map[string]string{FingerprintKey: fingerprint(RuleBotSelfMerge, repo, file)},
+		PartialFingerprints: fingerprints(RuleBotSelfMerge, repo, file),
 		Properties: Properties{
 			Severity: sev, Repository: repo, Edge: at.From + " " + string(at.Kind) + " " + at.To, Evidence: ev, Possible: possible,
 			ConfirmedPrincipals: nonNil(conf), PossiblePrincipals: nonNil(poss), Terminals: t,
@@ -1244,7 +1247,7 @@ func (en *engine) lowerResult(f graph.LowerDefaultPerm) (Result, bool) {
 		RuleID: RuleDefaultPerm, RuleIndex: ruleIndex(RuleDefaultPerm), Level: level(sev, possible),
 		Message:             Message{Text: msg},
 		Locations:           []Location{{LogicalLocations: []LogicalLocation{{Name: org, FullyQualifiedName: f.Org, Kind: "organization"}}}},
-		PartialFingerprints: map[string]string{FingerprintKey: fingerprint(RuleDefaultPerm, f.Org)},
+		PartialFingerprints: fingerprints(RuleDefaultPerm, f.Org),
 		Properties: Properties{
 			Severity: sev, Org: org, Edge: edge, Evidence: ev, Possible: possible,
 			ConfirmedPrincipals: nonNil(c), PossiblePrincipals: nonNil(p), Terminals: t,

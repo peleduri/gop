@@ -46,6 +46,11 @@ func TestGoldenDemo(t *testing.T) {
 		t.Fatalf("report --demo: %+v", r)
 	}
 	testutil.Golden(t, "report_demo.md", []byte(r.stdout))
+	j := runApp(t, nil, nil, "report", "--demo", "--format", "json", "--out", "-")
+	if j.code != exitOK || j.stderr != "" {
+		t.Fatalf("report --demo --format json: %+v", j)
+	}
+	testutil.Golden(t, "findings_demo.json", []byte(j.stdout), version)
 
 	path := filepath.Join(t.TempDir(), "demo.json")
 	if err := os.WriteFile(path, []byte(d.stdout), 0o600); err != nil {

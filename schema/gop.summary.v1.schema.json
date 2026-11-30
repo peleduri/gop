@@ -73,7 +73,7 @@
         "required": ["id", "rule", "severity", "possible", "reach_removed_pct"],
         "additionalProperties": false,
         "properties": {
-          "id": {"description": "First 16 hex characters of SHA-256(rule ID, NUL, node IDs).", "type": "string", "pattern": "^[0-9a-f]{16}$"},
+          "id": {"description": "Shared finding ID: first 16 hex characters of SHA-256(rule ID, NUL, location parts), the same as the SARIF gopFinding/v1 partialFingerprints value and gop report --format json (internal/findings).", "type": "string", "pattern": "^[0-9a-f]{16}$"},
           "rule": {"$ref": "#/$defs/RuleID"},
           "severity": {"enum": ["critical", "high", "medium", "low"]},
           "possible": {"type": "boolean"},

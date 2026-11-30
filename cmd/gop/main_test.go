@@ -395,3 +395,42 @@ func TestReportRows(t *testing.T) {
 		t.Errorf("--rows 0 must list every row and --rows 1 must cap the Issues section")
 	}
 }
+
+// TestReportFindingsPrevious: --format json --previous takes an earlier
+// findings.json or graph.json; the same graph makes every finding recurring
+// and closes none.
+func TestReportFindingsPrevious(t *testing.T) {
+	dir := t.TempDir()
+	d := runApp(t, nil, nil, "demo")
+	gpath, fpath := filepath.Join(dir, "graph.json"), filepath.Join(dir, "findings.json")
+	if err := os.WriteFile(gpath, []byte(d.stdout), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if r := runApp(t, nil, nil, "report", "--graph", gpath, "--out", fpath); r.code != exitOK {
+		t.Fatalf("report --out findings.json: %+v", r)
+	}
+	for _, prev := range []string{fpath, gpath} {
+		r := runApp(t, nil, nil, "report", "--graph", gpath, "--format", "json", "--previous", prev, "--out", "-")
+		if r.code != exitOK {
+			t.Fatalf("--previous %s: %+v", prev, r)
+		}
+		var doc struct {
+			Findings []struct{ Status string } `json:"findings"`
+			Closed   []json.RawMessage         `json:"closed"`
+		}
+		if err := json.Unmarshal([]byte(r.stdout), &doc); err != nil {
+			t.Fatal(err)
+		}
+		if len(doc.Findings) == 0 || len(doc.Closed) != 0 {
+			t.Fatalf("--previous %s: %d findings, %d closed", prev, len(doc.Findings), len(doc.Closed))
+		}
+		for _, f := range doc.Findings {
+			if f.Status != "recurring" {
+				t.Errorf("--previous %s: status %q, want recurring", prev, f.Status)
+			}
+		}
+	}
+	if r := runApp(t, nil, nil, "report", "--graph", gpath, "--format", "json", "--previous", filepath.Join(dir, "missing.json"), "--out", "-"); r.code != exitUsage {
+		t.Errorf("missing --previous: %+v", r)
+	}
+}

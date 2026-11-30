@@ -130,6 +130,12 @@ Every result carries a `properties` bag:
 
 `partialFingerprints["gopFixableEdge/v1"]` is a SHA-256 of the rule, repo, file
 and action ref (GOP001, GOP003), the rule and org (GOP002), or the rule, repo
-and workflow file (GOP004). It does not include the
+and workflow file (GOP004, GOP005, GOP006). It does not include the
 line, so code scanning keeps tracking an alert when the `uses:` line moves, and
 it is identical across runs on the same graph.
+
+`partialFingerprints["gopFinding/v1"]` is the shared finding ID: the first 16
+hex characters of the same hash. `gop summary` (`top[].id`) and `gop report
+--format json` (`findings[].id`) use the same value, so one finding has one ID
+in all three outputs. The contract (what changes it and what does not) is in
+`internal/findings`.
