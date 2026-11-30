@@ -203,7 +203,9 @@ func (r *redactor) mac(s string) []byte {
 // every ref, before any name is assigned.
 func (r *redactor) prepare(g *graph.Graph) {
 	r.inside = map[string]bool{}
-	ids := make([]string, 0, len(g.Nodes)+2*len(g.Edges))
+	// No capacity hint: a size computed from the graph's lengths could
+	// overflow on a hostile input.
+	var ids []string
 	for _, n := range g.Nodes {
 		ids = append(ids, n.ID)
 	}

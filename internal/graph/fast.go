@@ -1,6 +1,7 @@
 package graph
 
 import (
+	"math"
 	"runtime"
 	"sort"
 	"sync"
@@ -158,6 +159,10 @@ func (ix *Index) buildFast() *fastIndex {
 	}
 	fx := &fastIndex{ids: sortedKeys(set), num: map[string]int32{}, tagNum: map[string]int32{}, cg: ix.baseCtl()}
 	n := len(fx.ids)
+	if n >= math.MaxInt32 {
+		// Node numbers are int32; NewIndex already refuses such a graph.
+		panic("graph: more than 2^31 nodes")
+	}
 	fx.isRepo = make([]bool, n)
 	fx.isPop = make([]bool, n)
 	for i, id := range fx.ids {
