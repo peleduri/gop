@@ -69,7 +69,7 @@ func whoCanReachNaive(ix *Index, target string) []Path {
 		if p == target {
 			continue
 		}
-		if path, ok := ix.reach(ix.base, p).Paths[target]; ok {
+		if path, ok := ix.reach(ix.baseCtl(), p).Paths[target]; ok {
 			out = append(out, path)
 		}
 	}

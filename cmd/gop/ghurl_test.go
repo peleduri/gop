@@ -140,7 +140,7 @@ func TestPinGitHubURL(t *testing.T) {
 			}
 			return ""
 		},
-		serve:     func(context.Context, *graph.Graph, string, mcpserver.ServerOptions) error { return nil },
+		serve:     func(context.Context, mcpserver.Loader, string, mcpserver.ServerOptions) error { return nil },
 		apiURL:    "https://must-not-be-used.example",
 		transport: methodGuard{t, http.DefaultTransport},
 	}

@@ -17,7 +17,7 @@ const MinOwnersPerOrg = 2
 // edge, so the graph cannot show its owners.
 func (ix *Index) OwnedOrgs(principal string) []string {
 	set := map[string]bool{}
-	for _, e := range ix.out[principal] {
+	for _, e := range ix.outs(principal) {
 		if e.Kind == CanPush && e.Attrs[AttrVia] == ViaOrgOwner && ix.EdgeVerified(e) {
 			if o := OrgOf(e.To); o != "" {
 				set[o] = true

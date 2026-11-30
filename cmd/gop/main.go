@@ -193,8 +193,10 @@ type app struct {
 	stdout, stderr io.Writer
 	getenv         func(string) string
 	collect        collector
-	serve          func(ctx context.Context, g *graph.Graph, version string, opts mcpserver.ServerOptions) error
-	now            func() time.Time // nil means time.Now
+	// serve runs the MCP server; it calls load in the background so the
+	// client's initialize is answered before a large graph is read.
+	serve func(ctx context.Context, load mcpserver.Loader, version string, opts mcpserver.ServerOptions) error
+	now   func() time.Time // nil means time.Now
 	// apiURL (the default of gop pin --github-url) and transport are the
 	// GitHub REST root and HTTP transport gop pin uses (defaults:
 	// api.github.com, http.DefaultTransport); tests point them at an httptest
@@ -212,7 +214,7 @@ type app struct {
 }
 
 func main() {
-	a := &app{stdin: os.Stdin, stdout: os.Stdout, stderr: os.Stderr, getenv: os.Getenv, collect: collect.Collect, serve: mcpserver.ServeWith,
+	a := &app{stdin: os.Stdin, stdout: os.Stdout, stderr: os.Stderr, getenv: os.Getenv, collect: collect.Collect, serve: mcpserver.ServeLoading,
 		advisoryPath: advisory.DefaultPath}
 	os.Exit(a.run(os.Args[1:]))
 }
@@ -686,19 +688,41 @@ func (a *app) cmdServe(args []string) error {
 	if *baseline == "-" {
 		return usagef("serve: --baseline - is not supported: stdin carries the MCP protocol")
 	}
-	g, err := a.loadGraph("serve", *gp, *useDemo)
-	if err != nil {
-		return err
+	// The graph and the baseline are read in the background, after the
+	// server is up: an MCP client times out when initialize waits for a
+	// large graph. Only what fails fast is checked here.
+	switch {
+	case *useDemo && *gp != "":
+		return usagef("serve: use --graph or --demo, not both")
+	case !*useDemo && strings.TrimSpace(*gp) == "":
+		return usagef("serve: --graph is required")
 	}
-	var opts mcpserver.ServerOptions
+	if !*useDemo {
+		if _, err := os.Stat(*gp); err != nil {
+			return err
+		}
+	}
 	if *baseline != "" {
-		if opts.Baseline, err = graph.LoadFile(*baseline); err != nil {
+		if _, err := os.Stat(*baseline); err != nil {
 			return codeError{exitUsage, fmt.Errorf("load --baseline %s: %w", *baseline, err)}
 		}
 	}
+	load := func() (*graph.Graph, *graph.Graph, error) {
+		g, err := a.loadGraph("serve", *gp, *useDemo)
+		if err != nil {
+			return nil, nil, err
+		}
+		var base *graph.Graph
+		if *baseline != "" {
+			if base, err = graph.LoadFile(*baseline); err != nil {
+				return nil, nil, fmt.Errorf("load --baseline %s: %w", *baseline, err)
+			}
+		}
+		return g, base, nil
+	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
-	return a.serve(ctx, g, version, opts)
+	return a.serve(ctx, load, version, mcpserver.ServerOptions{})
 }
 
 func (a *app) cmdReport(args []string) error {

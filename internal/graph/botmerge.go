@@ -223,7 +223,7 @@ func mergeName(n Node) string {
 // BotMergeRepos lists the repos with a review bypass, sorted by ID.
 func (ix *Index) BotMergeRepos() []string {
 	var out []string
-	for id, n := range ix.nodes {
+	for id, n := range ix.allNodes() {
 		if ReviewBypassed(n) {
 			out = append(out, id)
 		}
@@ -275,7 +275,7 @@ func (f BlockBotMerge) apply(fs *fixSet) { setFlag(&fs.botBlocked, f.Repo) }
 
 func (f BlockBotMerge) edges(ix *Index) []Edge {
 	var out []Edge
-	for _, e := range ix.in[f.Repo] {
+	for _, e := range ix.ins(f.Repo) {
 		if e.Kind == CanMergeViaBot {
 			out = append(out, e)
 		}

@@ -32,7 +32,7 @@ func pinnedExposuresNaive(ix *Index) map[string]Path {
 	}
 	best := map[string]Path{}
 	for _, p := range ix.Principals() {
-		r := ix.reach(ix.base, p)
+		r := ix.reach(ix.baseCtl(), p)
 		for a := range cands {
 			if path, ok := r.Paths[a]; ok {
 				if old, seen := best[a]; !seen || better(path, old) {

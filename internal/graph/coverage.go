@@ -95,7 +95,7 @@ func fixCaveat(ix *Index, f Fix) string {
 		return CaveatReduceOwners
 	}
 	if p, ok := f.(PinRef); ok {
-		if n, ok := ix.nodes[p.Action]; ok && n.Attrs["nested"] == "unknown" {
+		if n, ok := ix.Node(p.Action); ok && n.Attrs["nested"] == "unknown" {
 			return caveatNestedUnknown
 		}
 	}

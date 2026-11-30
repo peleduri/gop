@@ -116,7 +116,7 @@ func (ix *Index) gatedCounts(set Reached, wfs map[string]bool, oidc map[string]s
 	var c Counts
 	gated := func(t string) bool {
 		n := 0
-		for _, e := range ix.in[t] {
+		for _, e := range ix.ins(t) {
 			if !wfs[e.From] {
 				continue
 			}

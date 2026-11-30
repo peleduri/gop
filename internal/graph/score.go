@@ -110,10 +110,10 @@ func rawScore(c Counts) float64 {
 }
 
 func (ix *Index) orgAttr(org, principal, key string) string {
-	if n, ok := ix.nodes[org]; ok && n.Attrs[key] != "" {
+	if n, ok := ix.Node(org); ok && n.Attrs[key] != "" {
 		return n.Attrs[key]
 	}
-	for _, e := range ix.out[principal] {
+	for _, e := range ix.outs(principal) {
 		if e.Kind == CanPush && e.Attrs[key] != "" {
 			return e.Attrs[key]
 		}
@@ -133,7 +133,7 @@ func (ix *Index) multiplier(principal string) float64 {
 		if o := OrgOf(principal); o != "" {
 			orgs = append(orgs, o)
 		}
-		for _, e := range ix.out[principal] {
+		for _, e := range ix.outs(principal) {
 			if e.Kind != MemberOf {
 				continue
 			}
@@ -171,7 +171,7 @@ func (ix *Index) scoreOf(principal string, r Result) Score {
 	s.PossibleScore = (rawScore(s.Possible) - (1-gatedFactor)*rawScore(possG)) * s.Multiplier
 	s.EnvGated = confG.Secrets + confG.OIDC + confG.CloudTargets
 	for _, w := range r.Confirmed.Workflows {
-		if PoutineInjectable(ix.nodes[w]) {
+		if PoutineInjectable(ix.nodeAt(w)) {
 			s.PoutineInjectable++
 		}
 	}
@@ -184,11 +184,11 @@ func (ix *Index) scoreOf(principal string, r Result) Score {
 // BlastRadius scores what a principal can reach. See rawScore for the formula.
 func BlastRadius(g *Graph, principal string) Score {
 	ix := NewIndex(g)
-	return ix.score(ix.base, principal)
+	return ix.score(ix.baseCtl(), principal)
 }
 
 // BlastRadius on a prebuilt index.
-func (ix *Index) BlastRadius(principal string) Score { return ix.score(ix.base, principal) }
+func (ix *Index) BlastRadius(principal string) Score { return ix.score(ix.baseCtl(), principal) }
 
 // TopPaths ranks the scoring principals (see ScoringPrincipals), plus every
 // action with an advisory and confirmed reach (see advisoryScores), with
@@ -197,7 +197,7 @@ func TopPaths(g *Graph, n int) []Score { return NewIndex(g).TopPaths(n) }
 
 // TopPaths on a prebuilt index.
 func (ix *Index) TopPaths(n int) []Score {
-	out := append(slices.Clone(ix.baseScores()), ix.advisoryScores(ix.base)...)
+	out := append(slices.Clone(ix.baseScores()), ix.advisoryScores(ix.baseCtl())...)
 	sort.SliceStable(out, func(i, j int) bool { return RanksAbove(out[i], out[j]) })
 	if n > 0 && n < len(out) {
 		out = out[:n]

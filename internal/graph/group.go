@@ -193,7 +193,7 @@ func scoreKey(s Score) string {
 // digest is streamed from the sorted targets, so the long key string is
 // never built: GroupRisksExact holds one per principal it compares.
 func (ix *Index) confirmedSig(principal string) string {
-	r := ix.reach(ix.base, principal)
+	r := ix.reach(ix.baseCtl(), principal)
 	if k := ix.Kind(r.From); k == KindOrgMembers || k == KindExternal {
 		return ""
 	}
@@ -263,7 +263,7 @@ func (ix *Index) SharedVia(members []string) (string, []string) {
 	var owned []string
 	for i, m := range members {
 		set := map[string]bool{}
-		for _, e := range ix.out[m] {
+		for _, e := range ix.outs(m) {
 			if e.Kind == CanPush && e.Attrs[AttrVia] == ViaOrgOwner {
 				if o := OrgOf(e.To); o != "" {
 					set[o] = true
@@ -286,7 +286,7 @@ func (ix *Index) SharedVia(members []string) (string, []string) {
 		if strings.HasPrefix(m, "team:") {
 			teams[m] = true
 		}
-		for _, e := range ix.out[m] {
+		for _, e := range ix.outs(m) {
 			if e.Kind == MemberOf && strings.HasPrefix(e.To, "team:") {
 				teams[e.To] = true
 			}
@@ -321,7 +321,7 @@ func (ix *Index) groupCauses(ranked []Score, rows []RiskGroup) []RiskGroup {
 		if g.Confirmed.Repos == 0 || !ix.mayHaveCause(g.Principal) {
 			return
 		}
-		r := ix.reach(ix.base, g.Principal)
+		r := ix.reach(ix.baseCtl(), g.Principal)
 		if k := ix.Kind(r.From); k == KindOrgMembers || k == KindExternal {
 			return // GroupKey "": never grouped
 		}
@@ -421,7 +421,7 @@ func (ix *Index) mayHaveCause(p string) bool {
 	if strings.HasPrefix(p, "team:") {
 		return true
 	}
-	for _, e := range ix.out[p] {
+	for _, e := range ix.outs(p) {
 		if e.Kind == MemberOf || (e.Kind == CanPush && e.Attrs[AttrVia] == ViaOrgOwner) {
 			return true
 		}
@@ -440,7 +440,7 @@ func (ix *Index) causeOf(p string, r Result) string {
 		return ""
 	}
 	owned := map[string]bool{}
-	for _, e := range ix.out[p] {
+	for _, e := range ix.outs(p) {
 		if e.Kind == CanPush && e.Attrs[AttrVia] == ViaOrgOwner && ix.EdgeVerified(e) {
 			owned[e.To] = true
 		}

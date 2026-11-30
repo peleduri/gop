@@ -1,6 +1,10 @@
 package graph
 
-import "testing"
+import (
+	"bytes"
+	"encoding/json"
+	"testing"
+)
 
 // genEnterprise is SyntheticEnterprise (benchgen.go).
 func genEnterprise(seed uint64, orgs, repos, actions, principals int) *Graph {
@@ -15,13 +19,47 @@ func bench10k() *Graph { return genEnterprise(1, 10, 10000, 2000, 2000) }
 
 var benchSink any
 
+// benchXL is the extra-large enterprise of the load benchmarks: 40 orgs,
+// 15,000 consumer repos, 3,000 action refs and 3,000 identities and teams.
+func benchXL() *Graph { return genEnterprise(1, 40, 15000, 3000, 3000) }
+
 func BenchmarkNewIndex(b *testing.B) {
-	g := bench10k()
-	b.Run("10k", func(b *testing.B) {
-		for b.Loop() {
-			benchSink = NewIndex(g)
+	for _, tc := range []struct {
+		name string
+		g    *Graph
+	}{{"10k", bench10k()}, {"xl", benchXL()}} {
+		b.Run(tc.name, func(b *testing.B) {
+			b.ReportAllocs()
+			for b.Loop() {
+				benchSink = NewIndex(tc.g)
+			}
+		})
+	}
+}
+
+// BenchmarkLoad decodes the compact graph file and indexes it: what every
+// command pays before it answers.
+func BenchmarkLoad(b *testing.B) {
+	for _, tc := range []struct {
+		name string
+		g    *Graph
+	}{{"10k", bench10k()}, {"xl", benchXL()}} {
+		data, err := json.Marshal(tc.g)
+		if err != nil {
+			b.Fatal(err)
 		}
-	})
+		b.Run(tc.name, func(b *testing.B) {
+			b.ReportAllocs()
+			b.SetBytes(int64(len(data)))
+			for b.Loop() {
+				g, err := Load(bytes.NewReader(data))
+				if err != nil {
+					b.Fatal(err)
+				}
+				benchSink = NewIndex(g)
+			}
+		})
+	}
 }
 
 func BenchmarkReach(b *testing.B) {
