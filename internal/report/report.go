@@ -123,12 +123,20 @@ type data struct {
 	Pinned   []pinnedRow
 	// PinnedMore counts the pinned actions left out by Options.Rows.
 	PinnedMore int
-	// Agents is the "AI agents in CI" section, AgentLine its summary;
-	// empty when no workflow runs an agent. AgentsMore counts the rows
-	// left out by Options.Rows (AgentLine counts them all).
-	Agents     []agentRow
-	AgentLine  string
-	AgentsMore int
+	// Agents is the ranked table of the "AI agents in CI" section (the
+	// first Options.Top rows also get a detail block), AgentLine its
+	// summary; empty when no workflow runs an agent. AgentGroups groups
+	// the agents not in the table by agent kind and who can start them,
+	// AgentNameOnly counts the name-only matches; AgentsMore is both
+	// together, so the table, the groups and AgentNameOnly add up to every
+	// agent workflow. AgentAll is every agent workflow, ranked, without
+	// reach: the HTML lists it folded.
+	Agents        []agentRow
+	AgentLine     string
+	AgentsMore    int
+	AgentGroups   []agentGroup
+	AgentNameOnly int
+	AgentAll      []agentRow
 	// Funnel is the AI agents funnel under the headline, Stats the small
 	// figures beside it (funnel.go).
 	Funnel funnel
@@ -500,8 +508,7 @@ func build(g *graph.Graph, opts Options) data {
 	if st := ix.PinStats(); st.HasLock() {
 		d.LockLine = lockLine(st)
 	}
-	var stages [funnelStages + 1]int
-	d.Agents, d.AgentLine, d.AgentsMore, stages = agentRows(ix, opts.Rows)
+	stages := d.agentSection(ix, opts.Rows, opts.Top)
 	d.Funnel = buildFunnel(stages)
 	if d.AgentPaths = buildAgentPaths(ix); len(d.AgentPaths) > 0 {
 		d.AgentPathsLine = agentPathsLine(d.AgentPaths)
@@ -523,7 +530,10 @@ func build(g *graph.Graph, opts Options) data {
 	d.Orgs, d.OrgWhy = orgSettings(g)
 	d.Stats = statWidgets(g, ix, d.BotMerge)
 	addHardening(&d, ix, opts.Top, opts.Rows)
-	d.AgentsMoreLine = moreLine(d.AgentsMore, "agent workflow", "agent workflows")
+	if n := d.AgentsMore - d.AgentNameOnly; n > 0 {
+		d.AgentsMoreLine = fmt.Sprintf("%s not in the table above %s grouped below by agent and who can start them (the counts above include them): %s.",
+			numPlural(n, "other agent workflow", "other agent workflows"), pluralWord(n, "is", "are"), moreHint)
+	}
 	d.PinnedMoreLine = moreLine(d.PinnedMore, "pinned action", "pinned actions")
 	d.HardenReposMoreLine = moreLine(d.HardenReposMore, "repo", "repos")
 	d.Cov = coverageView(g.Coverage)

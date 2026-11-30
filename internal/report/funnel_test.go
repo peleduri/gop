@@ -35,7 +35,7 @@ func renderAll(t *testing.T, g *graph.Graph, format string) string {
 
 var (
 	stageRe    = regexp.MustCompile(`<li class="fs t-[a-z]+" data-fs="(\d+)" data-count="(\d+)">`)
-	agentCard  = regexp.MustCompile(`<div class="card agent t-[a-z]+" data-fs="(\d+)">`)
+	agentCard  = regexp.MustCompile(`<tr class="agf t-[a-z]+" data-fs="(\d+)"><td><code>`) // a row of the folded full list
 	agentLede  = regexp.MustCompile(`(\d+) workflows? runs? an AI coding agent; (\d+) can be started by people without push access, (\d+) of them`)
 	mdStageRow = regexp.MustCompile(`(?m)^\| (\d) \| [^|]+ \| (\d+) \|`)
 )
@@ -64,7 +64,7 @@ func funnelCounts(t *testing.T, page string) []int {
 }
 
 // TestFunnelMatchesAgentsSection: every stage count equals the number of
-// cards the stage's link filters to in "AI agents in CI" (every row listed),
+// rows the stage's link filters to in the full list of "AI agents in CI",
 // and the stages the section's lede names agree with it.
 func TestFunnelMatchesAgentsSection(t *testing.T) {
 	for name, g := range funnelGraphs(t) {

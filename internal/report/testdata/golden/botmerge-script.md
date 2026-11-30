@@ -56,7 +56,11 @@ Score counts confirmed reach only.
 
 ## AI agents in CI
 
-2 workflows run an AI coding agent; 1 can be started by people without push access, 1 of them while the agent holds write, secrets or OIDC. An agent reads the text of whoever starts it and acts with its job's token, secrets and tools, so a prompt injection uses all of them.
+2 workflows run an AI coding agent; 1 can be started by people without push access, 1 of them while the agent holds write, secrets or OIDC. An agent reads the text of whoever starts it and acts with its job's token, secrets and tools, so a prompt injection uses all of them. Ranked below: agents people without push access can start and agents with approvals off first, then by what the agent job holds.
+
+| # | Workflow | Agent | Who can start it | Approvals off | What it holds | What it reaches |
+|---:|---|---|---|---|---|---|
+| 1 | acme-app/web/.github/workflows/ai-review.yml | claude-cli | outsiders: people without push access: anyone on the internet on issue\_comment, pull\_request\_target | no | secrets | 1 secret scope, 1 repo |
 
 ### acme-app/web/.github/workflows/ai-review.yml (claude-cli)
 
@@ -66,11 +70,9 @@ Score counts confirmed reach only.
 - Prompt injection: reads the triggering comment, pull request text
   1. Restrict who can start it: the agent has no actor check of its own, so move it off issue\_comment or pull\_request\_target, check the actor's repository permission in a step before the agent runs, or require approval for outside contributors (an environment with required reviewers).
 
-### acme-app/web/.github/workflows/ai-merge.yml (name only)
+1 workflow looks like an agent only by name (no known agent action or CLI): not counted as an agent.
 
-- Who can start it: name only: not counted as an agent
-
-Agents are found by known actions and CLIs (docs/agents-in-ci.md). A name-only match is listed but never ranked. An action whose actor check gop does not know counts as possible, never as closed.
+Agents are found by known actions and CLIs (docs/agents-in-ci.md). A name-only match is counted but never ranked. An action whose actor check gop does not know counts as possible, never as closed.
 
 ## Agent paths
 

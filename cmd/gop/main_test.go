@@ -389,7 +389,9 @@ func TestReportRows(t *testing.T) {
 	if all.code != 0 || one.code != 0 {
 		t.Fatalf("report --rows: %+v %+v", all, one)
 	}
-	if strings.Contains(all.stdout, "not listed here") || !strings.Contains(one.stdout, "more agent workflow") {
-		t.Errorf("--rows 0 must list every row and --rows 1 must cap the agents section")
+	// The demo's agents are all outsider-triggerable or dangerous-mode, so
+	// the ranked agents table keeps every one of them even with --rows 1.
+	if strings.Contains(all.stdout, "not listed here") || strings.Contains(all.stdout, "grouped below") || !strings.Contains(one.stdout, "more issues are not listed here") {
+		t.Errorf("--rows 0 must list every row and --rows 1 must cap the Issues section")
 	}
 }

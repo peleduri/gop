@@ -29,7 +29,7 @@ func TestRenderAgents(t *testing.T) {
 		"github.event.pull\\_request.title in the prompt",
 		"### acme-app/docs/.github/workflows/gemini-review.yml (gemini-cli-action)",
 		"anyone, from a fork's pull\\_request (read-only token, no secrets)",
-		"### acme-app/docs/.github/workflows/ai-labeler.yml (name only)",
+		"1 workflow looks like an agent only by name (no known agent action or CLI): not counted as an agent.",
 		"- Memory across runs [GOP006]: the agent job saves the cache .claude/memory (agent memory: .claude) on issue\\_comment, and acme-app/docs/.github/workflows/claude-nightly.yml restores it",
 	} {
 		if !strings.Contains(sec, want) {
