@@ -30,7 +30,8 @@ import (
 //
 // The cache holds API responses: repository lists, workflow contents and
 // settings, the same sensitive data as graph.json. It never holds the token
-// or any request header: the key is a hash that includes a token fingerprint,
+// or any request header: the key is a hash that includes the auth identity
+// (a token fingerprint, or the GitHub App installation in App mode),
 // and an entry stores only the redacted path, validators, status, the Link
 // header and the body. Directories are 0700 and files 0600.
 
@@ -121,11 +122,35 @@ func tokenFingerprint(tok string) string {
 	return hex.EncodeToString(s[:])[:16]
 }
 
+// cacheFormat versions the key derivation. Changing it makes every older
+// entry unreachable (ignored, never misread). v2 keys by auth identity, not
+// by the token.
+const cacheFormat = "gop-cache-v2"
+
+// cacheIdentifier is a TokenSource whose tokens rotate but stand for one
+// stable credential scope, such as a GitHub App installation.
+type cacheIdentifier interface {
+	cacheIdentity() string
+}
+
+// cacheIdentity names the credential the cache keys entries by, so responses
+// read with one credential are never served to another: the source's
+// identity when it has one (a GitHub App installation, which stays the same
+// when its token is re-minted), else "token:" and the token fingerprint.
+func (c *Client) cacheIdentity(tok string) string {
+	if ci, ok := c.tokens.(cacheIdentifier); ok {
+		if id := ci.cacheIdentity(); id != "" {
+			return id
+		}
+	}
+	return "token:" + tokenFingerprint(tok)
+}
+
 // cacheKey derives the entry key from the request method, the absolute URL
-// (scheme, host, path and query), the Accept media type and the token
-// fingerprint.
-func cacheKey(method string, u *url.URL, accept, tok string) string {
-	s := sha256.Sum256([]byte(method + " " + u.String() + "\x00" + accept + "\x00" + tokenFingerprint(tok)))
+// (scheme, host, path and query), the Accept media type and the auth
+// identity (cacheIdentity).
+func cacheKey(method string, u *url.URL, accept, identity string) string {
+	s := sha256.Sum256([]byte(cacheFormat + "\x00" + method + " " + u.String() + "\x00" + accept + "\x00" + identity))
 	return hex.EncodeToString(s[:])
 }
 
@@ -311,11 +336,11 @@ func (c *Client) gqlRecordable() bool {
 }
 
 // gqlCacheKey derives the key of a GraphQL answer from the endpoint, the
-// request body (the query text and its variables) and the token
-// fingerprint, like cacheKey.
-func gqlCacheKey(u *url.URL, payload []byte, tok string) string {
+// request body (the query text and its variables) and the auth identity,
+// like cacheKey.
+func gqlCacheKey(u *url.URL, payload []byte, identity string) string {
 	h := sha256.New()
-	_, _ = h.Write([]byte("POST " + u.String() + "\x00graphql\x00" + tokenFingerprint(tok) + "\x00"))
+	_, _ = h.Write([]byte(cacheFormat + "\x00POST " + u.String() + "\x00graphql\x00" + identity + "\x00"))
 	_, _ = h.Write(payload)
 	return hex.EncodeToString(h.Sum(nil))
 }
@@ -327,7 +352,7 @@ func (c *Client) gqlCacheLookup(ctx context.Context, u *url.URL, payload []byte)
 	if err != nil {
 		return "", nil, fmt.Errorf("graphql: %w", err)
 	}
-	key := gqlCacheKey(u, payload, tok)
+	key := gqlCacheKey(u, payload, c.cacheIdentity(tok))
 	if c.cache.resumeSince.IsZero() {
 		return key, nil, nil
 	}

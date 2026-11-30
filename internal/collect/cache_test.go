@@ -24,18 +24,19 @@ import (
 func TestCacheKey(t *testing.T) {
 	u1, _ := url.Parse("https://api.github.com/orgs/acme-app/repos?per_page=100")
 	u2, _ := url.Parse("https://github.acme.example/api/v3/orgs/acme-app/repos?per_page=100")
-	base := cacheKey("GET", u1, jsonAccept, "tok-a")
+	base := cacheKey("GET", u1, jsonAccept, "token:"+tokenFingerprint("tok-a"))
 	if len(base) != 64 {
 		t.Fatalf("key %q is not a hex sha256", base)
 	}
-	if cacheKey("GET", u1, jsonAccept, "tok-a") != base {
+	if cacheKey("GET", u1, jsonAccept, "token:"+tokenFingerprint("tok-a")) != base {
 		t.Error("key is not deterministic")
 	}
 	for name, k := range map[string]string{
-		"host":   cacheKey("GET", u2, jsonAccept, "tok-a"),
-		"token":  cacheKey("GET", u1, jsonAccept, "tok-b"),
-		"accept": cacheKey("GET", u1, "application/vnd.github.raw", "tok-a"),
-		"method": cacheKey("HEAD", u1, jsonAccept, "tok-a"),
+		"host":         cacheKey("GET", u2, jsonAccept, "token:"+tokenFingerprint("tok-a")),
+		"token":        cacheKey("GET", u1, jsonAccept, "token:"+tokenFingerprint("tok-b")),
+		"accept":       cacheKey("GET", u1, "application/vnd.github.raw", "token:"+tokenFingerprint("tok-a")),
+		"method":       cacheKey("HEAD", u1, jsonAccept, "token:"+tokenFingerprint("tok-a")),
+		"installation": cacheKey("GET", u1, jsonAccept, "app:7:installation:101"),
 	} {
 		if k == base {
 			t.Errorf("a different %s gives the same key", name)
@@ -514,5 +515,191 @@ func TestCacheResumeNeedsMatchingRun(t *testing.T) {
 		if resumed != tc.want || (resumed && !rc.resumeSince.Equal(start)) {
 			t.Errorf("%+v: resumed=%v since=%s", tc, resumed, rc.resumeSince)
 		}
+	}
+}
+
+func TestCacheIdentity(t *testing.T) {
+	a := &appAuth{id: 7}
+	inA, inB := &appInstallation{id: 101, login: "acme-actions"}, &appInstallation{id: 102, login: "acme-app"}
+	base, err := NewClient(ClientOptions{BaseURL: "https://api.github.com", Token: "tok-a"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	ca := base.WithTokenSource(installSource{a: a, in: inA})
+	cb := base.WithTokenSource(installSource{a: a, in: inB})
+	if got := ca.cacheIdentity("ghs_synthetic_1"); got != "app:7:installation:101" {
+		t.Errorf("installation identity = %q", got)
+	}
+	if ca.cacheIdentity("ghs_synthetic_1") != ca.cacheIdentity("ghs_synthetic_2") {
+		t.Error("a re-minted token changes the installation identity")
+	}
+	if ca.cacheIdentity("x") == cb.cacheIdentity("x") {
+		t.Error("two installations share an identity")
+	}
+	if got := base.cacheIdentity("tok-a"); got != "token:"+tokenFingerprint("tok-a") || strings.Contains(got, "tok-a") {
+		t.Errorf("token identity = %q", got)
+	}
+	if base.cacheIdentity("tok-a") == base.cacheIdentity("tok-b") {
+		t.Error("two tokens share an identity")
+	}
+}
+
+// appCached runs an App-mode collection with the cache in dir.
+func appCached(t *testing.T, ctx context.Context, c *Client, dir string, resume bool, st *RequestStats) (*graph.Graph, error) {
+	t.Helper()
+	cfg := appConfig(c, t, "acme-actions", "acme-app")
+	cfg.CacheDir, cfg.Resume, cfg.Parallel = dir, resume, 1
+	if st != nil {
+		cfg.Stats = func(s RequestStats) { *st = s }
+	}
+	return Collect(ctx, cfg)
+}
+
+// countsWithoutApp sums a per-path counter, leaving out the App's own
+// endpoints (the JWT client never uses the cache).
+func countsWithoutApp(m map[string]int) int {
+	n := 0
+	for k, v := range m {
+		if !strings.HasPrefix(k, "/app/") {
+			n += v
+		}
+	}
+	return n
+}
+
+// App mode keys the cache by installation, not by token: a second run with
+// re-minted tokens revalidates every cached GET, and token-mode and
+// App-mode runs on one cache dir never share entries.
+func TestAppCacheSurvivesTokenRotation(t *testing.T) {
+	f, c, clk := appFake(t, nil)
+	f.etags = true
+	dir := filepath.Join(t.TempDir(), "gop-cache")
+	ctx := context.Background()
+
+	if _, err := appCached(t, ctx, c, dir, false, nil); err != nil {
+		t.Fatal(err)
+	}
+	cached := map[string]bool{}
+	for k := range f.ok200 {
+		if !strings.HasPrefix(k, "/app/") {
+			cached[k] = true
+		}
+	}
+	if len(cached) < 10 {
+		t.Fatalf("first run cached %d GETs", len(cached))
+	}
+
+	// A token-mode run on the same dir finds none of the App's entries.
+	f.resetCounts()
+	app := f.app
+	f.mu.Lock()
+	f.app, f.enterpriseForbidden = nil, false
+	f.mu.Unlock()
+	_, err := Collect(ctx, Config{Enterprise: "acme", Orgs: []string{"acme-actions", "acme-app"}, Client: f.client(t), CacheDir: dir})
+	f.mu.Lock()
+	f.app, f.enterpriseForbidden = app, true
+	f.mu.Unlock()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if n := countsWithoutApp(f.conditional); n != 0 {
+		t.Errorf("token-mode run sent %d conditional requests from App-mode entries", n)
+	}
+
+	// Past the token lifetime: run 2 mints new tokens and revalidates.
+	clk.advance(2 * time.Hour)
+	f.resetCounts()
+	var st RequestStats
+	if _, err := appCached(t, ctx, c, dir, false, &st); err != nil {
+		t.Fatal(err)
+	}
+	if f.app.mintCount("acme-app") < 2 || f.app.mintCount("acme-actions") < 2 {
+		t.Fatalf("tokens were not re-minted: %v", f.app.mints)
+	}
+	revalidated := 0
+	for k := range cached {
+		if f.hits[k] == 0 {
+			continue
+		}
+		revalidated++
+		if f.conditional[k] != f.hits[k] || f.notModified[k] != f.hits[k] {
+			t.Errorf("%s: %d requests, %d conditional, %d answered 304", k, f.hits[k], f.conditional[k], f.notModified[k])
+		}
+	}
+	if revalidated < len(cached)/2 {
+		t.Errorf("only %d of %d cached GETs were requested again", revalidated, len(cached))
+	}
+	if st.Cache == nil || st.Cache.Hits != countsWithoutApp(f.notModified) || st.Cache.Hits == 0 {
+		t.Errorf("cache stats %+v, want hits = %d (the 304s)", st.Cache, countsWithoutApp(f.notModified))
+	}
+	checkCacheModes(t, dir)
+	for _, tok := range f.app.allTokens() {
+		grepCache(t, dir, tok)
+	}
+}
+
+// An App-mode --resume after a stop serves the REST and GraphQL answers the
+// stopped run fetched without requests, though every token was re-minted.
+func TestAppResumeAfterTokenRotation(t *testing.T) {
+	ref, rc, _ := appFake(t, nil)
+	ref.etags = true
+	if _, err := appCached(t, context.Background(), rc, filepath.Join(t.TempDir(), "ref-cache"), false, nil); err != nil {
+		t.Fatal(err)
+	}
+	total := ref.requests
+
+	f, c, clk := appFake(t, nil)
+	f.etags = true
+	// The run start (run.json) is wall-clock time and entries are stamped
+	// with the client's clock: start the fake clock just after now, so the
+	// stopped run's entries count as fetched after it started.
+	clk.mu.Lock()
+	clk.t = time.Now().Add(time.Minute)
+	clk.mu.Unlock()
+	dir := filepath.Join(t.TempDir(), "gop-cache")
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	f.cancelAfter, f.cancel = total/2, cancel
+	if _, err := appCached(t, ctx, c, dir, true, nil); err == nil {
+		t.Fatal("the interrupted run succeeded")
+	}
+	fetched := map[string]bool{}
+	for k := range f.ok200 {
+		if !strings.HasPrefix(k, "/app/") {
+			fetched[k] = true
+		}
+	}
+	firstGQL := gqlBodies(f)
+	if len(fetched) == 0 || len(firstGQL) == 0 {
+		t.Fatalf("the interrupted run fetched %d GETs and %d GraphQL answers", len(fetched), len(firstGQL))
+	}
+
+	clk.advance(2 * time.Hour)
+	f.resetCounts()
+	f.mu.Lock()
+	f.cancelAfter = 0
+	f.mu.Unlock()
+	var st RequestStats
+	if _, err := appCached(t, context.Background(), c, dir, true, &st); err != nil {
+		t.Fatal(err)
+	}
+	if f.app.mintCount("acme-app") < 2 {
+		t.Fatalf("tokens were not re-minted: %v", f.app.mints)
+	}
+	for k := range fetched {
+		if f.hits[k] != 0 {
+			t.Errorf("%s was fetched before the stop but requested again (%d)", k, f.hits[k])
+		}
+	}
+	resumedGQL := 0
+	for b := range firstGQL {
+		if gqlBodies(f)[b] > 0 {
+			t.Errorf("GraphQL answered before the stop was sent again: %.120s", b)
+		} else {
+			resumedGQL++
+		}
+	}
+	if st.Cache == nil || st.Cache.Resumed < len(fetched)+resumedGQL {
+		t.Errorf("cache stats %+v, want at least %d resumed", st.Cache, len(fetched)+resumedGQL)
 	}
 }
