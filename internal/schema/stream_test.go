@@ -12,7 +12,6 @@ import (
 	"runtime"
 	"strings"
 	"testing"
-	"time"
 )
 
 // TestStreamMatchesTree: ValidateReader gives the same Result as Validate
@@ -161,41 +160,44 @@ func (c countingReader) Read(p []byte) (int, error) {
 	return n, err
 }
 
-// TestStreamMemory: validating a large graph holds less than the document:
-// the heap stays under the input size (about 0.4x measured; the old path
+// liveSampler reads through r and, every step bytes, collects garbage and
+// records the live heap: what the reader's consumer holds at that point,
+// whatever the collector's pacing.
+type liveSampler struct {
+	r       io.Reader
+	n, next int64
+	step    int64
+	peak    uint64
+}
+
+func (l *liveSampler) Read(p []byte) (int, error) {
+	n, err := l.r.Read(p)
+	l.n += int64(n)
+	if l.n >= l.next {
+		l.next += l.step
+		runtime.GC()
+		var m runtime.MemStats
+		runtime.ReadMemStats(&m)
+		l.peak = max(l.peak, m.HeapAlloc)
+	}
+	return n, err
+}
+
+// TestStreamMemory: validating a large graph holds far less than the
+// document: the live heap stays under half the input size (the old path
 // held several times it). Skipped under the race detector, which inflates
 // the heap.
 func TestStreamMemory(t *testing.T) {
 	if testing.Short() || raceEnabled {
 		t.Skip("large generated graph; heap sizes are not meaningful under -race")
 	}
-	r := genReader(200000).(countingReader)
-	stop := make(chan struct{})
-	peak := make(chan uint64)
-	go func() {
-		var m runtime.MemStats
-		var max uint64
-		for {
-			runtime.ReadMemStats(&m)
-			if m.HeapInuse > max {
-				max = m.HeapInuse
-			}
-			select {
-			case <-stop:
-				peak <- max
-				return
-			case <-time.After(2 * time.Millisecond):
-			}
-		}
-	}()
-	res, err := ValidateReader(r)
-	close(stop)
-	p := <-peak
+	l := &liveSampler{r: genReader(200000), step: 4 << 20}
+	res, err := ValidateReader(l)
 	if err != nil || !res.Valid {
 		t.Fatalf("valid %v err %v errors %v", res != nil && res.Valid, err, res)
 	}
-	t.Logf("input %d MB, peak heap in use %d MB", *r.n>>20, p>>20)
-	if int64(p) > *r.n {
-		t.Errorf("peak heap %d bytes for a %d-byte document, want less than the document", p, *r.n)
+	t.Logf("input %d MB, peak live heap %d MB", l.n>>20, l.peak>>20)
+	if int64(l.peak) > l.n/2 {
+		t.Errorf("live heap reached %d bytes for a %d-byte document, want under half", l.peak, l.n)
 	}
 }
