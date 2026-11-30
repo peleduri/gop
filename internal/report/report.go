@@ -151,6 +151,9 @@ type data struct {
 	AgentGroups   []agentGroup
 	AgentNameOnly int
 	AgentAll      []agentRow
+	// AgentModelLine counts the agent workflows by model provider and
+	// model (graph.AgentModelCounts); empty when no agent has a reading.
+	AgentModelLine string
 	// Funnel is the AI agents funnel under the headline, Stats the small
 	// figures beside it (funnel.go).
 	Funnel funnel

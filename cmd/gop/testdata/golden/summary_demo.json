@@ -19,6 +19,21 @@
     "outsider_triggerable_agents": 3,
     "dangerous_mode_agents": 3
   },
+  "agent_models": {
+    "agents": 4,
+    "by_provider": {
+      "anthropic": 2,
+      "aws-bedrock": 1,
+      "custom-endpoint": 1
+    },
+    "by_model": {
+      "default": 2,
+      "from:vars": 1,
+      "pinned": 1
+    },
+    "direct_key": 2,
+    "possible": 0
+  },
   "pairs": {
     "confirmed": 394,
     "possible": 11

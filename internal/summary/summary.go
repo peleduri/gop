@@ -54,14 +54,17 @@ type Summary struct {
 	GopVersion string    `json:"gop_version"`
 	RunAt      time.Time `json:"run_at"`
 	// Names says whether top findings carry names (--names).
-	Names      bool         `json:"names"`
-	Coverage   Coverage     `json:"coverage"`
-	Headline   Headline     `json:"headline"`
-	Pairs      Pairs        `json:"pairs"`
-	Severities Severities   `json:"severities"`
-	Rules      []RuleCount  `json:"rules"`
-	Findings   int          `json:"findings"`
-	Top        []TopFinding `json:"top"`
+	Names    bool     `json:"names"`
+	Coverage Coverage `json:"coverage"`
+	Headline Headline `json:"headline"`
+	// AgentModels counts the confirmed AI agent workflows by the model
+	// provider and model they call.
+	AgentModels AgentModels  `json:"agent_models"`
+	Pairs       Pairs        `json:"pairs"`
+	Severities  Severities   `json:"severities"`
+	Rules       []RuleCount  `json:"rules"`
+	Findings    int          `json:"findings"`
+	Top         []TopFinding `json:"top"`
 	// Truncated says Top was cut to keep the document under MaxBytes.
 	Truncated bool `json:"truncated"`
 }
@@ -95,6 +98,40 @@ type Headline struct {
 	// approval or sandbox removed (graph.AgentUnrestricted).
 	DangerousModeAgents int `json:"dangerous_mode_agents"`
 }
+
+// AgentModels counts the confirmed AI agent workflows by model provider and
+// model (graph.AgentModelCounts, inferred from the workflow text). A
+// workflow counts once under each provider and model it calls.
+type AgentModels struct {
+	Agents     int            `json:"agents"`
+	ByProvider map[string]int `json:"by_provider"`
+	// ByModel keys are default, from:<context kind> (from:vars, from:inputs,
+	// ...) and pinned; with Options.Names a pinned model is its id,
+	// sanitized.
+	ByModel   map[string]int `json:"by_model"`
+	DirectKey int            `json:"direct_key"`
+	Possible  int            `json:"possible"`
+}
+
+// modelKey is the by_model key of one agent_model value.
+func modelKey(m string, names bool) string {
+	switch {
+	case m == graph.ModelDefault:
+		return m
+	case strings.HasPrefix(m, graph.ModelFromPrefix):
+		ctx, _, _ := strings.Cut(strings.TrimPrefix(m, graph.ModelFromPrefix), ".")
+		if !contextKindRe.MatchString(ctx) {
+			ctx = "expression"
+		}
+		return graph.ModelFromPrefix + ctx
+	case names:
+		return sanitize.Truncate(m, 100)
+	}
+	return "pinned"
+}
+
+// contextKindRe is an expression context name kept in a from: key.
+var contextKindRe = regexp.MustCompile(`^(vars|inputs|secrets|env|matrix|needs|steps|github|expression)$`)
 
 // Pairs are the confirmed and possible (principal, repo) pair totals.
 type Pairs struct {
@@ -240,6 +277,23 @@ func fromLog(g *graph.Graph, ix *graph.Index, log *sarif.Log, opts Options, top 
 		}
 		if len(graph.AgentUnrestricted(n)) > 0 {
 			s.Headline.DangerousModeAgents++
+		}
+	}
+
+	mc := ix.AgentModelCounts()
+	s.AgentModels = AgentModels{Agents: mc.Agents, ByProvider: mc.ByProvider, ByModel: map[string]int{},
+		DirectKey: mc.DirectKey, Possible: mc.Possible}
+	for _, id := range ix.AgentWorkflows() {
+		n, ok := ix.Node(id)
+		if !ok || !graph.AgentConfirmed(n) || len(graph.AgentProviders(n)) == 0 {
+			continue
+		}
+		keys := map[string]bool{}
+		for _, m := range graph.AgentModels(n) {
+			keys[modelKey(m, opts.Names)] = true
+		}
+		for k := range keys {
+			s.AgentModels.ByModel[k]++
 		}
 	}
 

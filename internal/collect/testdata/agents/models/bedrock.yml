@@ -1,0 +1,18 @@
+# Claude Code on Amazon Bedrock: CLAUDE_CODE_USE_BEDROCK=1 and AWS
+# credentials from OIDC in the same job.
+on: workflow_dispatch
+permissions:
+  id-token: write
+  contents: read
+jobs:
+  agent:
+    runs-on: ubuntu-latest
+    env:
+      CLAUDE_CODE_USE_BEDROCK: "1"
+      ANTHROPIC_MODEL: us.anthropic.claude-sonnet-4-5-20250929-v1:0
+    steps:
+      - uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: arn:aws:iam::123456789012:role/acme-bedrock
+          aws-region: us-east-1
+      - run: claude -p "Summarize the release notes"

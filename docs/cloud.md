@@ -30,6 +30,7 @@ not listed below cannot appear, and adding one means a new schema version.
 | `headline.merge_without_human` (`_confirmed`, `_possible`) | workflows that can merge to a default branch with no human review |
 | `headline.outsider_triggerable_agents` | confirmed AI agent workflows people without push access can start |
 | `headline.dangerous_mode_agents` | confirmed AI agent workflows run with their approval or sandbox removed |
+| `agent_models.agents`, `.by_provider`, `.by_model`, `.direct_key`, `.possible` | confirmed AI agent workflows by the model provider they call (`anthropic`, `aws-bedrock`, `custom-endpoint`, ...) and by model; `by_model` keys are `default`, `from:<context kind>` (for example `from:vars`) and `pinned`, and the model ids only with `--names`; how many call a public API with a long-lived key, and how many have conflicting signals |
 | `pairs.confirmed`, `pairs.possible` | confirmed and possible (principal, repo) pair totals |
 | `severities` | confirmed findings by severity (critical, high, medium, low) |
 | `rules[]` | per SARIF rule (`GOP001`...`GOP005`, the same IDs as `gop sarif`): `id`, `name`, `confirmed`, `possible`, counts by severity |

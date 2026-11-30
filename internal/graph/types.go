@@ -544,6 +544,45 @@ const (
 	AttrAgentRefKind    = "agent_ref_kind"    // sha | tag | branch: the least pinned ref of the agent actions (absent for CLIs)
 )
 
+// The model and provider each agent calls (workflow nodes, see
+// docs/agents-in-ci.md "Model and provider"), read from the workflow text
+// (CLI flags, action inputs, env vars, API key names, cloud auth steps): attr
+// evidence inferred. Values are the union over the workflow's agent steps.
+const (
+	AttrAgentModelProvider = "agent_model_provider"   // sorted comma list of ModelProviders values
+	AttrAgentModel         = "agent_model"            // sorted comma list of model ids as written, default (the tool's built-in default) or from:<context> (an expression gop does not resolve, e.g. from:vars.MODEL)
+	AttrAgentModelEndpoint = "agent_model_endpoint"   // sorted comma list of the hosts of base URL overrides (custom-endpoint), host only
+	AttrAgentModelSignals  = "agent_model_signals"    // sorted comma list of the signals read: env:<NAME>, input:<name>, flag:<flag>, secret:<NAME>, step:<action>
+	AttrAgentModelDirect   = "agent_model_direct_key" // true when an agent step calls a public model API (anthropic, openai, google, openrouter, azure-openai) with a long-lived API key and no base URL override
+	AttrAgentModelPossible = "agent_model_possible"   // true when one agent step has conflicting provider or model signals: every reading is kept and none is picked
+)
+
+// Values of agent_model_provider.
+const (
+	ProviderAnthropic    = "anthropic"
+	ProviderOpenAI       = "openai"
+	ProviderGoogle       = "google"
+	ProviderBedrock      = "aws-bedrock"
+	ProviderVertex       = "gcp-vertex"
+	ProviderAzureOpenAI  = "azure-openai"
+	ProviderGitHubModels = "github-models" // GitHub-hosted models: GitHub Models and the Copilot agents
+	ProviderOpenRouter   = "openrouter"
+	ProviderCustom       = "custom-endpoint" // a base URL override (ANTHROPIC_BASE_URL, OPENAI_BASE_URL, ...): a gateway or proxy
+	ProviderUnknown      = "unknown"
+)
+
+// ModelProviders is the vocabulary of agent_model_provider.
+var ModelProviders = []string{
+	ProviderAnthropic, ProviderOpenAI, ProviderGoogle, ProviderBedrock, ProviderVertex,
+	ProviderAzureOpenAI, ProviderGitHubModels, ProviderOpenRouter, ProviderCustom, ProviderUnknown,
+}
+
+// Values of agent_model that are not a model id.
+const (
+	ModelDefault    = "default" // nothing sets the model: the tool's built-in default
+	ModelFromPrefix = "from:"   // from:<context>: an expression gop does not resolve
+)
+
 // Agent memory across runs (workflow nodes, see docs/agents-in-ci.md "Agent
 // memory across runs"): an agent job that outsiders can start saves a cache
 // entry in the default branch's scope that a job holding secrets or a write

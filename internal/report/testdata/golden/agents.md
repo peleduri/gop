@@ -63,18 +63,21 @@ Score counts confirmed reach only.
 
 5 workflows run an AI coding agent; 2 can be started by people without push access, 2 of them while the agent holds write, secrets or OIDC. An agent reads the text of whoever starts it and acts with its job's token, secrets and tools, so a prompt injection uses all of them. Ranked below: agents people without push access can start and agents with approvals off first, then by what the agent job holds.
 
-| # | Workflow | Agent | Who can start it | Approvals off | What it holds | What it reaches |
-|---:|---|---|---|---|---|---|
-| 1 | acme-actions/setup/.github/workflows/codex-review.yml | codex-cli | outsiders: people without push access: members:acme-actions, members:acme-app, members:acme-legacy and 1 more on pull\_request\_target | ▲ full\_auto | pull-requests:write, secrets | 1 secret scope, 1 repo |
-| 2 | acme-app/docs/.github/workflows/claude.yml | claude-code-action | outsiders: people without push access: anyone on the internet on issue\_comment | ▲ dangerously\_skip\_permissions | contents:write, issues:write, pull-requests:write, secrets | 1 secret scope, 1 repo |
-| 3 | acme-app/docs/.github/workflows/gemini-review.yml | gemini-cli-action | anyone, from a fork's pull\_request (read-only token, no secrets) on pull\_request | no | secrets (not given to a fork's pull\_request run) | 1 secret scope, 1 repo |
-| 4 | acme-app/docs/.github/workflows/claude-nightly.yml | claude-code-action | maintainers: write access only | no | contents:write, secrets | 1 secret scope, 1 repo |
+Model providers (inferred from the workflow text): anthropic 2, google 1, openai 1. Models: default 4. 4 workflows call a public model API with a long-lived API key.
+
+| # | Workflow | Agent | Who can start it | Approvals off | Model | What it holds | What it reaches |
+|---:|---|---|---|---|---|---|---|
+| 1 | acme-actions/setup/.github/workflows/codex-review.yml | codex-cli | outsiders: people without push access: members:acme-actions, members:acme-app, members:acme-legacy and 1 more on pull\_request\_target | ▲ full\_auto | openai; model default; direct API key | pull-requests:write, secrets | 1 secret scope, 1 repo |
+| 2 | acme-app/docs/.github/workflows/claude.yml | claude-code-action | outsiders: people without push access: anyone on the internet on issue\_comment | ▲ dangerously\_skip\_permissions | anthropic; model default; direct API key | contents:write, issues:write, pull-requests:write, secrets | 1 secret scope, 1 repo |
+| 3 | acme-app/docs/.github/workflows/gemini-review.yml | gemini-cli-action | anyone, from a fork's pull\_request (read-only token, no secrets) on pull\_request | no | google; model default; direct API key | secrets (not given to a fork's pull\_request run) | 1 secret scope, 1 repo |
+| 4 | acme-app/docs/.github/workflows/claude-nightly.yml | claude-code-action | maintainers: write access only | no | anthropic; model default; direct API key | contents:write, secrets | 1 secret scope, 1 repo |
 
 ### acme-actions/setup/.github/workflows/codex-review.yml (codex-cli)
 
 - Who can start it: outsiders: people without push access: members:acme-actions, members:acme-app, members:acme-legacy and 1 more on pull\_request\_target
 - What it holds: pull-requests:write, secrets
 - What it reaches: 1 secret scope, 1 repo
+- Model (inferred): openai; model default; direct API key
 - Prompt injection: github.event.pull\_request.title in the prompt; reads the triggering pull request text
 - Approvals off: full\_auto
   1. Restrict who can start it: the agent has no actor check of its own, so move it off pull\_request\_target, check the actor's repository permission in a step before the agent runs, or require approval for outside contributors (an environment with required reviewers).
@@ -88,6 +91,7 @@ Score counts confirmed reach only.
 - Who can start it: outsiders: people without push access: anyone on the internet on issue\_comment
 - What it holds: contents:write, issues:write, pull-requests:write, secrets
 - What it reaches: 1 secret scope, 1 repo
+- Model (inferred): anthropic; model default; direct API key
 - Prompt injection: reads the triggering comment text
 - Approvals off: dangerously\_skip\_permissions
 - Memory across runs [GOP006]: the agent job saves the cache .claude/memory (agent memory: .claude) on issue\_comment, and acme-app/docs/.github/workflows/claude-nightly.yml restores it with secrets or a write token (prefix key match)
@@ -105,6 +109,7 @@ Score counts confirmed reach only.
 - Who can start it: anyone, from a fork's pull\_request (read-only token, no secrets) on pull\_request
 - What it holds: secrets (not given to a fork's pull\_request run)
 - What it reaches: 1 secret scope, 1 repo
+- Model (inferred): google; model default; direct API key
   1. Pin the agent action to a full commit SHA: a tag can be moved to code that runs with this job's token and secrets.
 
 ### acme-app/docs/.github/workflows/claude-nightly.yml (claude-code-action)
@@ -112,6 +117,7 @@ Score counts confirmed reach only.
 - Who can start it: maintainers: write access only
 - What it holds: contents:write, secrets
 - What it reaches: 1 secret scope, 1 repo
+- Model (inferred): anthropic; model default; direct API key
   1. Give the agent job a read-only token (permissions: contents: read; it now has contents:write) and make changes in a separate job that takes the agent's output.
   2. Pin the agent action to a full commit SHA: a tag can be moved to code that runs with this job's token and secrets.
 

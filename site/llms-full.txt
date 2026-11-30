@@ -92,6 +92,8 @@ https://github.com/peleduri/gop/blob/main/docs/mcp-clients.md
 - fix_plan: concrete change steps for one fix (gop never runs them)
 - explain: why one edge exists, with its evidence and API source
 - coverage: what the token could not see, and the access that fixes it
+- agent_models: the AI agent workflows by the model provider and model they
+  call (which call provider X, run model Y, use a direct API key)
 - check_answerable: whether gop could see the facts an answer depends on
   (yes, partial or no); agents call it before giving a conclusion
 - diff: what changed since a baseline snapshot

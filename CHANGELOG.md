@@ -19,6 +19,28 @@ flags may change in minor releases.
   unchanged) and `gop summary` `top[].id` uses the same value. Summary IDs
   of earlier runs change once: they hashed the edge endpoints, now the
   finding's location.
+- AI agents: gop records the model and the provider each agent step calls,
+  from the workflow text it already reads (no API call; attr evidence
+  `inferred`). New workflow attrs `agent_model_provider` (`anthropic`,
+  `openai`, `google`, `aws-bedrock`, `gcp-vertex`, `azure-openai`,
+  `github-models`, `openrouter`, `custom-endpoint`, `unknown`),
+  `agent_model` (the id, `default`, or `from:<context>` for an expression
+  such as `from:vars.MODEL`), `agent_model_endpoint` (the host of a base URL
+  override, host only), `agent_model_signals`, `agent_model_direct_key` and
+  `agent_model_possible` (conflicting signals: every reading kept, none
+  picked). Signals: `--model`/`-m`/`--provider` and codex `-c` flags (also
+  in `claude_args`/`codex-args`), action inputs (`model`, `use_bedrock`,
+  `use_vertex`, `base_url`, `settings`, ...), env vars at step, job and
+  workflow level (`ANTHROPIC_MODEL`, `CLAUDE_CODE_USE_BEDROCK`,
+  `ANTHROPIC_BASE_URL`, `OPENAI_BASE_URL`, `AZURE_OPENAI_ENDPOINT`, ...),
+  API key names, and `configure-aws-credentials` / `google-github-actions/auth`
+  steps backing a Bedrock or Vertex reading. The report shows the provider
+  and model on each agent card and in the agents tables, with counts by
+  provider and by model; the new MCP tool `agent_models` answers which
+  agents call provider X, run model Y or use a direct API key, and
+  `gop://graph/summary` and `gop summary` (`agent_models`, model ids only
+  with `--names`) count them. Additive attrs: the graph schema is unchanged
+  (`gop.graph/v2`).
 - `gop collect` progress covers every phase of the run: each progress line
   says the phase position (`phase 5/16 workflows 1200/3000 repos`), the
   nine phases that were silent (actions access, refs, tag immutability,

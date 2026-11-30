@@ -514,6 +514,7 @@ func (g *gen) plant() []string {
 	} {
 		wn.Attrs[k] = v
 	}
+	agentModel(&wn, "anthropic", "default", "", "input:anthropic_api_key", true)
 	g.nodes[agent] = wn
 	g.node("external:anyone", graph.KindExternal, "anyone on the internet", graph.Live, ruleAgent, nil)
 	g.edge("external:anyone", graph.CanTrigger, agent, graph.Live, ruleAgent, map[string]string{
@@ -614,6 +615,8 @@ func (g *gen) botMerge() {
 	} {
 		rn.Attrs[k] = v
 	}
+	agentModel(&rn, "aws-bedrock", "us.anthropic.claude-sonnet-4-5-20250929-v1:0", "",
+		"env:ANTHROPIC_MODEL,env:CLAUDE_CODE_USE_BEDROCK,step:aws-actions/configure-aws-credentials", false)
 	g.nodes[review] = rn
 	merge := g.workflow("acme-app", "web", "ai-merge.yml", graph.Live, ruleBotMerge)
 	mn := g.nodes[merge]
@@ -681,6 +684,7 @@ func (g *gen) dangerAgent() {
 	} {
 		fn.Attrs[k] = v
 	}
+	agentModel(&fn, "anthropic", "from:vars.CLAUDE_MODEL", "", "flag:--model,input:anthropic_api_key", true)
 	g.nodes[fix] = fn
 	merge := g.workflow("acme-app", "api", "auto-merge.yml", graph.Live, ruleDanger)
 	mn := g.nodes[merge]
@@ -733,7 +737,28 @@ func (g *gen) dangerAgent() {
 	} {
 		cn.Attrs[k] = v
 	}
+	agentModel(&cn, "custom-endpoint", "default", "llm-gw.acme.example", "env:OPENAI_API_KEY,env:OPENAI_BASE_URL", false)
 	g.nodes[codex] = cn
+}
+
+// agentModel sets the agent_model* attrs of a demo agent workflow, with
+// attr evidence inferred as the collector writes them.
+func agentModel(n *graph.Node, provider, model, endpoint, signals string, direct bool) {
+	if n.AttrEvidence == nil {
+		n.AttrEvidence = map[string]graph.Evidence{}
+	}
+	set := func(k, v string) {
+		if v != "" {
+			n.Attrs[k], n.AttrEvidence[k] = v, graph.Inferred
+		}
+	}
+	set(graph.AttrAgentModelProvider, provider)
+	set(graph.AttrAgentModel, model)
+	set(graph.AttrAgentModelEndpoint, endpoint)
+	set(graph.AttrAgentModelSignals, signals)
+	if direct {
+		set(graph.AttrAgentModelDirect, "true")
+	}
 }
 
 func (g *gen) graph() *graph.Graph {

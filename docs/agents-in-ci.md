@@ -186,6 +186,62 @@ Even when only maintainers can start an agent, it still reads the event's
 text: a maintainer who asks the agent to look at an outsider's issue hands it
 that outsider's words. The report says which text each agent reads.
 
+## Model and provider
+
+For each agent step gop records which model it runs and which provider the
+calls go to. A direct call to a public API with a long-lived key is a
+different risk from a call through the company's gateway or a cloud
+account, and a pinned model is an inventory fact ("which workflows still run
+model X"). Everything is read from the workflow text gop already has; there
+is no extra API call, and every value has attr evidence `inferred`.
+
+| Attr | Meaning |
+|---|---|
+| `agent_model_provider` | `anthropic`, `openai`, `google`, `aws-bedrock`, `gcp-vertex`, `azure-openai`, `github-models` (GitHub Models and the Copilot agents), `openrouter`, `custom-endpoint` (a base URL override: a gateway or proxy) or `unknown` |
+| `agent_model` | The model id as written, `default` when nothing sets it (the tool's built-in default), or `from:<context>` when an expression gop does not resolve sets it (`from:vars.MODEL`, `from:inputs.model`, `from:secrets.MODEL`, `from:env.MODEL` for a shell variable with no value in the workflow) |
+| `agent_model_endpoint` | The host of a `custom-endpoint` base URL, host only (no path, port or credential) |
+| `agent_model_signals` | What the reading comes from: `env:<NAME>`, `input:<name>`, `flag:<flag>`, `secret:<NAME>`, `step:<action>` |
+| `agent_model_direct_key` | `true` when a step calls `anthropic`, `openai`, `google`, `openrouter` or `azure-openai` with a long-lived API key and no base URL override |
+| `agent_model_possible` | `true` when one step's signals conflict: every provider and model read is listed and none is picked |
+
+Signals, step env first, then job and workflow env, then `NAME=value` in the
+`run:` script:
+
+- **CLI flags:** `--model`, `-m` (the agents whose `-m` is the model: codex,
+  gemini, llm, qwen, opencode; aider's `-m` is the message), `--provider`,
+  codex `-c model=...` and `-c model_provider=...`, `ollama run MODEL`, also
+  inside `claude_args` and `codex-args`. A `provider/model` id
+  (`openrouter/...`, `anthropic/...`) and a Bedrock model id
+  (`us.anthropic.claude-...`, `arn:aws:bedrock:...`) name the provider.
+- **Action inputs:** `model`, `anthropic_model`, `gemini_model`, `provider`,
+  `base_url`, `use_bedrock`, `use_vertex`, `use_vertex_ai`, the model in a
+  `settings` JSON input, and the API key inputs.
+- **Env vars:** `ANTHROPIC_MODEL`, `CLAUDE_MODEL`, `OPENAI_MODEL`,
+  `GEMINI_MODEL`, `AIDER_MODEL`, `CLAUDE_CODE_USE_BEDROCK`,
+  `CLAUDE_CODE_USE_VERTEX`, `GOOGLE_GENAI_USE_VERTEXAI`,
+  `ANTHROPIC_BASE_URL`, `OPENAI_BASE_URL`, `OPENAI_API_BASE`,
+  `GOOGLE_GEMINI_BASE_URL`, `AZURE_OPENAI_ENDPOINT`.
+- **API keys** (env names, inputs and secret names): `ANTHROPIC_API_KEY` and
+  `CLAUDE_CODE_OAUTH_TOKEN` (anthropic), `OPENAI_API_KEY`, `GEMINI_API_KEY`
+  and `GOOGLE_API_KEY` (google), `OPENROUTER_API_KEY`,
+  `AZURE_OPENAI_API_KEY`.
+- **Cloud auth steps:** `aws-actions/configure-aws-credentials` or
+  `google-github-actions/auth` in the same job back a Bedrock or Vertex
+  reading. A Bedrock or Vertex flag set by an expression
+  (`use_bedrock: ${{ vars.USE_BEDROCK }}`) counts only with that step;
+  without it the reading is possible.
+
+How a step is read: a routing signal (a cloud flag, a base URL, `--provider`,
+a provider prefix, an Azure endpoint) wins over the API keys and the agent's
+own provider (claude-* calls anthropic, codex-* openai, gemini-* google,
+copilot-* github-models). A base URL on a provider's public host
+(`api.openai.com`, `openrouter.ai`, `*.openai.azure.com`, ...) is that
+provider, any other host is `custom-endpoint`. Two routing signals, a key
+for another provider than the agent's own, or two different models make the
+reading possible. A step found by heuristic, or a script's model API call,
+gets a provider from its keys and no `agent_model`. Committed agent settings
+files are not read yet.
+
 ## Ranking
 
 `agent_exposed` on a score counts the confirmed-reached agent workflows that
@@ -209,7 +265,14 @@ workflow's repo is not counted: it controls the workflow anyway.
   fixes. See [sarif.md](sarif.md).
 - **MCP:** `top_risks` and `blast_radius` summaries add "can start N AI agent
   workflow(s) ... without push access [agent_exposed]"; `explain` on an edge
-  into an agent workflow adds an `agent` note.
+  into an agent workflow adds an `agent` note, with the provider and model it
+  calls. `agent_models` lists the agents by provider and model (filters
+  `provider`, `model`, `direct_key`), and `gop://graph/summary` counts them
+  (`agent_models`).
+- **Report:** each agent card and the agents tables show the provider and
+  model; the section opens with the counts by provider and by model.
+- **`gop summary`:** `agent_models` counts the agent workflows by provider and
+  model; model ids only with `--names` (see [cloud.md](cloud.md)).
 - **fix-plan:** `harden_trigger` on an agent workflow suggests closing the
   agent to outsiders. Its title says the kind: "untrusted text reaches an
   AI step on ..." for an agent, "untrusted code runs on ..." for a checkout

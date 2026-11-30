@@ -91,6 +91,7 @@ func NewServerWith(g *graph.Graph, version string, opts ServerOptions) *mcp.Serv
 		e.Coverage, func(o CoverageOutput) string { return o.Summary })
 	addTool(s, "diff", diffDescription, newDiffer(g, opts.Baseline).Diff, func(o DiffOutput) string { return o.Summary })
 	addFixPlanTool(s, e)
+	addAgentModelsTool(s, e)
 	addTool(s, "check_answerable", checkAnswerableDescription, e.CheckAnswerable,
 		func(o CheckAnswerableOutput) string { return o.Summary })
 	addResources(s, e, opts.clock())
