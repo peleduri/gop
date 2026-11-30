@@ -199,7 +199,7 @@ func replacer(tokens map[string]bool, to string) *strings.Replacer {
 		}
 		return ts[i] < ts[j]
 	})
-	pairs := make([]string, 0, 2*len(ts))
+	var pairs []string // old, new for every token
 	for _, t := range ts {
 		pairs = append(pairs, t, to)
 	}
