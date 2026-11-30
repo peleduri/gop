@@ -82,7 +82,7 @@ Usage:
   gop what-if --graph graph.json | --demo  [--pin <action>]... [--lower-default-perm <org>]... [--to read|none]
               [--restrict-token <workflow>]... [--harden-trigger <workflow>]... [--reduce-owners N]
               [--top N] [--limit N] [--format text|markdown|json]
-  gop sarif   --graph graph.json | --demo  --out gop.sarif | --split-by-repo DIR [--top N]
+  gop sarif   --graph graph.json | --demo  --out gop.sarif | --split-by-repo DIR [--top N] [--max-results N]
               [--min-severity low|medium|high|critical] [--include-possible]
   gop summary --graph graph.json | --demo  --out summary.json [--names] [--top N]
   gop pin     --action <owner/repo@ref> [--graph graph.json [--repo owner/repo] [--offline]]
