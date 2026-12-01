@@ -9,3 +9,6 @@
 /_site/
 /evals/out/
 __pycache__/
+
+# Go test binaries (go test -c)
+*.test
