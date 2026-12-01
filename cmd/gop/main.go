@@ -877,11 +877,12 @@ func (a *app) cmdValidate(args []string) error {
 	if f != "text" && f != "json" {
 		return usagef("validate: --format must be text or json, got %q", *format)
 	}
-	data, err := readGraphBytes(*gp)
+	fh, err := graph.Open(*gp)
 	if err != nil {
 		return err
 	}
-	res, err := schema.Validate(data)
+	res, err := schema.ValidateReader(fh)
+	_ = fh.Close()
 	if err != nil {
 		return err
 	}
@@ -909,7 +910,7 @@ func (a *app) cmdValidate(args []string) error {
 		}
 	}
 	if !res.Valid {
-		return fmt.Errorf("%s is invalid (%d errors)", *gp, len(res.Errors))
+		return fmt.Errorf("%s is invalid (%d errors)", *gp, max(res.ErrorCount, len(res.Errors)))
 	}
 	return nil
 }
@@ -923,11 +924,18 @@ func writeValidation(w io.Writer, path string, res *schema.Result) {
 	if version == "" {
 		version = "unknown schema"
 	}
-	fmt.Fprintf(w, "%s: %s (%s, %d errors, %d warnings)\n", path, state, version, len(res.Errors), len(res.Warnings))
+	nErr, nWarn := max(res.ErrorCount, len(res.Errors)), max(res.WarningCount, len(res.Warnings))
+	fmt.Fprintf(w, "%s: %s (%s, %d errors, %d warnings)\n", path, state, version, nErr, nWarn)
 	for _, p := range res.Errors {
 		fmt.Fprintf(w, "error   %s\n", p)
 	}
+	if more := nErr - len(res.Errors); more > 0 {
+		fmt.Fprintf(w, "error   ... %d more errors not listed (the first %d are)\n", more, len(res.Errors))
+	}
 	for _, p := range res.Warnings {
 		fmt.Fprintf(w, "warning %s\n", p)
+	}
+	if more := nWarn - len(res.Warnings); more > 0 {
+		fmt.Fprintf(w, "warning ... %d more warnings not listed (the first %d are)\n", more, len(res.Warnings))
 	}
 }

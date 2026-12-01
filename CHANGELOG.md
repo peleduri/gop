@@ -7,6 +7,13 @@ flags may change in minor releases.
 
 ## [Unreleased]
 ### Added
+- `gop validate` streams: it reads the nodes, edges and coverage one at a
+  time and keeps only the node IDs, coverage scopes and not_visible facts
+  the cross-checks need, so a large graph validates in a small fraction of
+  its size (a 71 MB synthetic graph: 61 MB peak instead of 1.5 GB) and
+  up to 9x faster (the validator no longer builds two string replacers per
+  JSON pointer). It lists at most 1,000 errors and 1,000 warnings plus the
+  totals (`error_count`, `warning_count`). Library: `schema.ValidateReader`.
 - Large graphs load faster and in less memory, and `gop serve` answers at
   once. `graph.Load` decodes the nodes and edges one at a time and shares
   repeated strings (node IDs in from and to, kinds, evidence, source_api,
