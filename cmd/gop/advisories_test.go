@@ -4,11 +4,13 @@ import (
 	"archive/zip"
 	"bytes"
 	"context"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 
 	"github.com/peleduri/gop/internal/collect"
@@ -123,6 +125,56 @@ func TestEnrichAdvisoriesLive(t *testing.T) {
 	}
 	if got := affected(loadOut(t, out)); got != "GHSA-acme-test-0001" {
 		t.Errorf("advisories %q (stderr %s)", got, errb)
+	}
+}
+
+func TestEnrichAdvisoriesLiveSkipsInternalActions(t *testing.T) {
+	var mu sync.Mutex
+	var bodies []string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		b, _ := io.ReadAll(r.Body)
+		mu.Lock()
+		bodies = append(bodies, r.URL.Path+" "+string(b))
+		mu.Unlock()
+		if r.URL.Path != "/v1/querybatch" {
+			http.NotFound(w, r)
+			return
+		}
+		_, _ = w.Write([]byte(`{"results":[{}]}`))
+	}))
+	defer srv.Close()
+	g := advisoryGraph()
+	g.Nodes = append(g.Nodes,
+		graph.Node{ID: "org:acme-actions", Kind: graph.KindOrg, Name: "acme-actions", Evidence: graph.Live},
+		graph.Node{ID: "action:acme-oss/lint-ish@v1", Kind: graph.KindActionRef, Name: "acme-oss/lint-ish@v1", Evidence: graph.Live})
+	dir := t.TempDir()
+	in, out := filepath.Join(dir, "in.json"), filepath.Join(dir, "out.json")
+	f, err := os.Create(in)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := collect.WriteGraph(f, g); err != nil {
+		t.Fatal(err)
+	}
+	_ = f.Close()
+	a, _, errb := advisoryApp(t, "")
+	a.osvAPIURL = srv.URL
+	if code := a.run([]string{"enrich", "--graph", in, "--advisories-live", "--out", out}); code != 0 {
+		t.Fatalf("enrich: %d %s", code, errb)
+	}
+	mu.Lock()
+	defer mu.Unlock()
+	if len(bodies) != 1 || !strings.Contains(bodies[0], `"acme-oss/lint-ish"`) || strings.Contains(bodies[0], "acme-actions") {
+		t.Errorf("sent %q: only the public action may leave the machine", bodies)
+	}
+	var covered bool
+	for _, c := range loadOut(t, out).Coverage {
+		if c.Scope == "action:acme-actions/checkout-ish@v2.3.0" && c.Fact == graph.CoverageAdvisories && strings.Contains(c.Reason, "not queried live") {
+			covered = true
+		}
+	}
+	if !covered || !strings.Contains(errb.String(), "1 enterprise-internal not queried live") {
+		t.Errorf("internal ref not recorded as not queried (stderr %s)", errb)
 	}
 }
 

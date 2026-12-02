@@ -16,7 +16,17 @@ type Stats struct {
 	// LockAffected counts USES edges whose actions.lock commit (locked_sha)
 	// an advisory lists as affected.
 	LockAffected int
+	// NotQueried counts enterprise-internal action refs a live run did not
+	// ask the OSV API about (each gets a coverage entry). Zero offline.
+	NotQueried int
 }
+
+// Coverage text for an enterprise-internal action ref in live mode.
+const (
+	notQueriedReason = "advisory check skipped for enterprise-internal actions: not queried live " +
+		"(--advisories-live sends only public action names to the OSV API)"
+	notQueriedFix = "run gop advisories update, or pass --advisories <zip|dir>, to match it offline"
+)
 
 // Ref is the parsed reference of an action_ref node.
 type Ref struct {
@@ -50,9 +60,15 @@ func RefOf(n graph.Node) (Ref, bool) {
 // the edge (never on the node, whose attrs stay the ref-level match), and a
 // commit the advisory does not list gets a coverage entry. Advisory attrs
 // and coverage from an earlier run are replaced, so annotating twice gives
-// the same graph.
+// the same graph. With live data (db.LiveQuery), an enterprise-internal ref
+// (see Internal) was never sent to the API: it is not matched and gets a
+// coverage entry saying so, so it does not read as clean.
 func Annotate(g *graph.Graph, db *DB) Stats {
 	clearAdvisories(g)
+	var orgs map[string]bool
+	if db.LiveQuery {
+		orgs = enterpriseOrgs(g)
+	}
 	locked := map[string]map[string][]int{} // action -> locked_sha -> edge indexes
 	for i, e := range g.Edges {
 		sha := e.Attrs[graph.AttrLockedSHA]
@@ -75,6 +91,13 @@ func Annotate(g *graph.Graph, db *DB) Stats {
 			continue
 		}
 		st.Actions++
+		if db.LiveQuery && isInternal(*n, ref, orgs) {
+			st.NotQueried++
+			g.Coverage = append(g.Coverage, graph.Coverage{
+				Scope: n.ID, Fact: graph.CoverageAdvisories, Reason: notQueriedReason, NeedsFix: notQueriedFix,
+			})
+			continue
+		}
 		m := db.Match(ref.Owner, ref.Repo, ref.Path, ref.Ref)
 		unknown := len(m.Unknown) > 0
 		if unknown {

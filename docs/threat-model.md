@@ -17,7 +17,7 @@ Anything the token cannot read is recorded as `not_visible` with a `coverage` en
 ## What gop never does
 
 - **No writes.** gop makes no POST, PATCH, PUT or DELETE calls that change GitHub state. A guard in the API client refuses every non-GET REST request before it is sent, and refuses GraphQL mutations. The one allowlisted exception is GitHub App mode's `POST /app/installations/{id}/access_tokens`, which mints a short-lived read-only installation token and changes no repository or org state. A test walks a full App-mode collection and fails on any other write-method request.
-- **No telemetry.** gop sends nothing to the maintainer or any third party. The only network traffic is read requests to the GitHub API host you configure.
+- **No telemetry.** gop sends nothing to the maintainer. Besides read requests to the GitHub API host you configure, its only network traffic is OSV advisory data: `gop advisories update` downloads the public OSV GitHub Actions export (a plain GET, nothing from your graph), and the opt-in `--advisories-live` on `gop collect` and `gop enrich` sends `api.osv.dev` the package names (`owner/repo[/path]`) of the graph's public actions, then fetches each advisory ID the API returns. An action owned by an org of the graph, or marked `in_enterprise=true` or `in_enterprise=unknown`, is never sent. See [advisories.md](advisories.md#modes).
 - **No hidden storage.** gop writes only the files you ask for (graph.json, report.html, and the response cache when you pass `--cache-dir`). It never writes the token.
 
 `gop serve` speaks MCP over stdio. Its answers go to the agent you connect and, through it, to that agent's model provider. That flow is your choice; gop does not make it.

@@ -17,7 +17,8 @@ const advisoriesUsage = "OSV GitHub Actions advisories: a zip (all.zip) or a dir
 	"Default: the copy gop advisories update keeps in the user cache dir; without one the check is skipped (see coverage)"
 
 const advisoriesLiveUsage = "query the OSV API (api.osv.dev) for the advisories of the graph's actions instead of a local copy. " +
-	"Sends the action package names (owner/repo[/path]) only"
+	"Sends only the package names (owner/repo[/path]) of public actions: actions owned by the enterprise's orgs " +
+	"(or with in_enterprise true or unknown) are not sent and get a coverage entry instead"
 
 // advisoryFlags are --advisories and --advisories-live on collect and enrich.
 type advisoryFlags struct {
@@ -90,8 +91,12 @@ func (a *app) applyAdvisories(ctx context.Context, cmd string, g *graph.Graph, f
 		return
 	}
 	st := advisory.Annotate(g, db)
-	fmt.Fprintf(a.stderr, "gop %s: advisories: %d advisories from %s (as of %s): %d of %d action refs affected, %d unknown (see coverage)\n",
-		cmd, db.Records, db.Source, db.AsOf.UTC().Format(time.RFC3339), st.Affected, st.Actions, st.Unknown)
+	notQueried := ""
+	if st.NotQueried > 0 {
+		notQueried = fmt.Sprintf(", %d enterprise-internal not queried live", st.NotQueried)
+	}
+	fmt.Fprintf(a.stderr, "gop %s: advisories: %d advisories from %s (as of %s): %d of %d action refs affected, %d unknown%s (see coverage)\n",
+		cmd, db.Records, db.Source, db.AsOf.UTC().Format(time.RFC3339), st.Affected, st.Actions, st.Unknown, notQueried)
 }
 
 // cmdAdvisories is gop advisories update: download the OSV export.
