@@ -7,6 +7,16 @@ flags may change in minor releases.
 
 ## [Unreleased]
 ### Added
+- A scheduled recipe for large enterprises (docs/large-enterprises.md): the
+  Action takes `cache-dir` (restored and saved with `actions/cache`, keyed by
+  enterprise and ISO week, `--resume` always on), `incremental`,
+  `full-every`, `parallel`, `max-requests`, `reserve`, `report-format`
+  (`html`, `md`, `json` or `none`). A collection that
+  stops early keeps and uploads its partial graph, marks the step summary,
+  sets the `partial` output and is resumed by the next run; every run
+  uploads `stats.json`. The doc has a copy-paste weekly full and daily
+  incremental workflow (linted by actionlint in CI) and a runtime and cost
+  table measured on synthetic fakes.
 - `gop validate` streams: it reads the nodes, edges and coverage one at a
   time and keeps only the node IDs, coverage scopes and not_visible facts
   the cross-checks need, so a large graph validates in a small fraction of

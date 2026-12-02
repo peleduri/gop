@@ -1,8 +1,9 @@
 name: gop posture scan
 description: >-
   Which AI agents and people can make code run where. Builds gop's read-only
-  evidence graph of a GitHub Enterprise and uploads graph.json.gz plus an HTML
-  report as a workflow artifact.
+  evidence graph of a GitHub Enterprise and uploads graph.json.gz plus a
+  report (HTML by default) as a workflow artifact. For large enterprises see
+  docs/large-enterprises.md: cache, incremental runs and resume.
   WARNING: artifacts are readable by anyone with read access to the repository
   running this Action. graph.json and the report are an attack map of your
   enterprise. Run this Action only in a PRIVATE repository.
@@ -98,6 +99,72 @@ inputs:
       HTTPS endpoint the summary is POSTed to when cloud is "true". No
       default: nothing is sent anywhere unless you set it.
     required: false
+  cache-dir:
+    description: >-
+      Directory for gop's on-disk response cache (gop collect --cache-dir),
+      restored before collecting and saved after it with actions/cache,
+      keyed by enterprise and ISO week (falling back to the newest earlier
+      entry). It makes re-runs send conditional requests, lets a run that
+      stopped early resume (--resume is always on with a cache) and is what
+      incremental reads. It holds API responses, as sensitive as graph.json:
+      use it only in a private repository whose workflows run on schedule or
+      workflow_dispatch, never on pull requests. Empty (the default) turns
+      the cache off. See docs/large-enterprises.md.
+    required: false
+    default: ""
+  incremental:
+    description: >-
+      "true" to re-read only the repositories that changed since the previous
+      run with the same cache-dir (gop collect --incremental); org-level reads
+      are always repeated, and a full run happens when the last one is
+      full-every days old. Needs cache-dir. Off by default.
+    required: false
+    default: "false"
+  full-every:
+    description: >-
+      With incremental, do a full collection when the last full one is at
+      least this many days old.
+    required: false
+    default: "7"
+  parallel:
+    description: >-
+      GitHub App mode: how many orgs to read at the same time, each on its
+      own installation token and rate-limit budget (gop collect --parallel;
+      empty or 0 uses gop's default, 4). Ignored in token mode.
+    required: false
+    default: ""
+  max-requests:
+    description: >-
+      Stop after this many API requests and keep a partial graph (gop
+      collect --max-requests). The job then succeeds with a warning, the
+      step summary says the graph is partial, and the next run with the same
+      cache-dir resumes. Use it to end a long collection inside the job's
+      timeout. Empty or 0: no limit.
+    required: false
+    default: ""
+  reserve:
+    description: >-
+      Keep this many requests of the hourly rate limit unspent for other jobs
+      on the same token (gop collect --reserve). Empty or 0: none.
+    required: false
+    default: ""
+  report-format:
+    description: >-
+      Report to render: html (report.html, the default), md (report.md),
+      json (report.json, every finding as gop.findings/v1, needs a gop
+      release with gop report --format json) or none (no report: graph.json
+      only, for an enterprise whose HTML report needs more memory than the
+      runner has; see docs/large-enterprises.md).
+    required: false
+    default: html
+
+outputs:
+  partial:
+    description: >-
+      "true" when gop collect stopped early (max-requests, reserve, the rate
+      limit) and the uploaded graph is partial; the next run with the same
+      cache-dir resumes it.
+    value: ${{ steps.collect.outputs.partial }}
 
 runs:
   using: composite
@@ -122,7 +189,38 @@ runs:
       # action path is a Windows path and checkouts may drop the exec bit.
       run: bash "${GOP_INSTALL}"
 
-    - name: Collect and report
+    - name: Cache key
+      id: cache-key
+      if: inputs.cache-dir != ''
+      shell: bash
+      env:
+        GOP_ENTERPRISE: ${{ inputs.enterprise }}
+      # One entry per run (a cache key cannot be overwritten), found by its
+      # enterprise and ISO week, else the newest earlier entry: the weekly
+      # full run starts from last week's responses, so unchanged ones come
+      # back as 304s that do not spend the rate limit.
+      run: |
+        set -euo pipefail
+        week="$(date -u +%G-W%V)"
+        prefix="gop-cache-${GOP_ENTERPRISE}-"
+        {
+          echo "key=${prefix}${week}-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
+          echo "week=${prefix}${week}-"
+          echo "any=${prefix}"
+        } >> "${GITHUB_OUTPUT}"
+
+    - name: Restore the response cache
+      if: inputs.cache-dir != ''
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: ${{ inputs.cache-dir }}
+        key: ${{ steps.cache-key.outputs.key }}
+        restore-keys: |
+          ${{ steps.cache-key.outputs.week }}
+          ${{ steps.cache-key.outputs.any }}
+
+    - name: Collect
+      id: collect
       shell: bash
       env:
         GOP_ENTERPRISE: ${{ inputs.enterprise }}
@@ -130,34 +228,25 @@ runs:
         GOP_INPUT_TOKEN: ${{ inputs.token }}
         GOP_INPUT_APP_ID: ${{ inputs.app-id }}
         GOP_INPUT_APP_KEY: ${{ inputs.app-private-key }}
-      run: |
-        set -euo pipefail
-        # Mask every line of every credential before anything else runs. A
-        # multi-line value must be masked line by line: ::add-mask:: takes one line.
-        while IFS= read -r line; do
-          line="${line%$'\r'}"
-          if [ -n "${line}" ]; then echo "::add-mask::${line}"; fi
-        done <<< "${GOP_INPUT_APP_KEY}"
-        if [ -n "${GOP_INPUT_TOKEN}" ]; then echo "::add-mask::${GOP_INPUT_TOKEN}"; fi
-        # Keep the credentials out of the environment of every other command:
-        # each one is passed to gop collect alone.
-        app_id="${GOP_INPUT_APP_ID}"
-        app_key="${GOP_INPUT_APP_KEY}"
-        token="${GOP_INPUT_TOKEN}"
-        unset GOP_INPUT_APP_ID GOP_INPUT_APP_KEY GOP_INPUT_TOKEN
-        mkdir -p "${GOP_OUT}"
-        if [ -n "${app_id}" ] && [ -n "${app_key}" ]; then
-          if [ -n "${token}" ]; then echo "gop action: app-id and app-private-key are set; using GitHub App mode, the token input is ignored"; fi
-          GOP_APP_ID="${app_id}" GOP_APP_PRIVATE_KEY="${app_key}" \
-            gop collect --enterprise "${GOP_ENTERPRISE}" --out "${GOP_OUT}/graph.json"
-        elif [ -n "${app_id}" ] || [ -n "${app_key}" ]; then
-          echo "gop action: App mode needs both app-id and app-private-key"; exit 1
-        elif [ -n "${token}" ]; then
-          GITHUB_TOKEN="${token}" \
-            gop collect --enterprise "${GOP_ENTERPRISE}" --out "${GOP_OUT}/graph.json"
-        else
-          echo "gop action: set app-id and app-private-key (recommended), or token"; exit 1
-        fi
+        GOP_CACHE_DIR: ${{ inputs.cache-dir }}
+        GOP_INCREMENTAL: ${{ inputs.incremental }}
+        GOP_FULL_EVERY: ${{ inputs.full-every }}
+        GOP_PARALLEL: ${{ inputs.parallel }}
+        GOP_MAX_REQUESTS: ${{ inputs.max-requests }}
+        GOP_RESERVE: ${{ inputs.reserve }}
+        GOP_COLLECT: ${{ github.action_path }}/collect.sh
+      # Masks every credential line first, passes each only to gop collect,
+      # and keeps a partial graph (exit 3) for the upload: see collect.sh.
+      run: bash "${GOP_COLLECT}"
+
+    - name: Save the response cache
+      # Also after a partial or failed collection: what it fetched is what
+      # the next run resumes from.
+      if: always() && inputs.cache-dir != '' && steps.cache-key.outputs.key != ''
+      uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: ${{ inputs.cache-dir }}
+        key: ${{ steps.cache-key.outputs.key }}
 
     - name: Find baseline from the previous successful run
       id: baseline
@@ -238,20 +327,12 @@ runs:
       shell: bash
       env:
         GOP_OUT: ${{ inputs.output-dir }}
-        GOP_HAS_BASELINE: ${{ steps.baseline.outputs.found }}
-      run: |
-        set -euo pipefail
-        # With a downloaded baseline the report opens with what changed since
-        # it. A baseline gop cannot compare (another enterprise or schema)
-        # still gives the full report, without the banner.
-        prev="${RUNNER_TEMP}/gop-baseline/graph.json"
-        if [ "${GOP_HAS_BASELINE}" = "true" ] && [ -f "${prev}" ]; then
-          if gop report --graph "${GOP_OUT}/graph.json" --previous "${prev}" --out "${GOP_OUT}/report.html"; then
-            exit 0
-          fi
-          echo "gop action: cannot compare with the baseline; writing the report without the what-changed banner"
-        fi
-        gop report --graph "${GOP_OUT}/graph.json" --out "${GOP_OUT}/report.html"
+        GOP_REPORT_FORMAT: ${{ inputs.report-format }}
+        GOP_BASELINE_DIR: ${{ steps.baseline.outputs.found == 'true' && format('{0}/gop-baseline', runner.temp) || '' }}
+        GOP_REPORT: ${{ github.action_path }}/report.sh
+      # With a downloaded baseline, html and md open with what changed since
+      # it and json marks findings new, recurring or closed; see report.sh.
+      run: bash "${GOP_REPORT}"
 
     - name: Summarize for gop Cloud
       if: inputs.cloud == 'true'
@@ -261,6 +342,8 @@ runs:
       run: gop summary --graph "${GOP_OUT}/graph.json" --out "${GOP_OUT}/summary.json"
 
     - name: Compress graph
+      # Also when the report failed: the graph is still uploaded.
+      if: always() && steps.collect.outcome == 'success'
       shell: bash
       env:
         GOP_OUT: ${{ inputs.output-dir }}
@@ -269,12 +352,18 @@ runs:
       run: gzip -9 -f "${GOP_OUT}/graph.json"
 
     - name: Upload graph and report
+      # Also after a failed step: a partial graph or one the report could not
+      # render is still uploaded.
+      if: always() && steps.collect.outcome != 'skipped'
       uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
       with:
         name: gop-posture
         path: |
           ${{ inputs.output-dir }}/graph.json.gz
+          ${{ inputs.output-dir }}/stats.json
           ${{ inputs.output-dir }}/report.html
+          ${{ inputs.output-dir }}/report.md
+          ${{ inputs.output-dir }}/report.json
           ${{ inputs.output-dir }}/diff.md
           ${{ inputs.output-dir }}/diff.json
           ${{ inputs.output-dir }}/diff-stderr.txt
