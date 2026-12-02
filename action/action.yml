@@ -54,9 +54,24 @@ inputs:
     required: false
     default: gop-out
   version:
-    description: gop release to download, for example "v0.1.0", or "latest".
+    description: >-
+      gop release to download, for example "v0.1.0", or "latest". Pinning the
+      Action by commit SHA does not pin this: with "latest" every run picks up
+      the newest release. Set it to the release that matches the SHA you pin.
     required: false
     default: latest
+  verify-signature:
+    description: >-
+      "true" (the default) to verify the keyless cosign signature on the
+      release's checksums.txt against gop's release workflow before the
+      binary runs, and fail when it cannot be verified. When the runner has
+      no cosign on PATH the Action installs a pinned, checksum-verified one
+      (sigstore/cosign-installer). "false" skips the signature check and
+      keeps only the checksum check, which does not prove gop's release
+      workflow built the binary: use it only on a runner that cannot reach
+      GitHub releases or Sigstore, with a mirrored, verified release.
+    required: false
+    default: "true"
   retention-days:
     description: >-
       Days to keep the uploaded artifact. Keep it short: the artifact is an
@@ -179,10 +194,34 @@ runs:
       # lacks "permissions: id-token: write".
       run: bash "${GOP_CLOUD}" check "${GOP_CLOUD_URL}"
 
+    - name: Look for cosign
+      id: cosign
+      if: inputs.verify-signature != 'false'
+      shell: bash
+      run: |
+        if command -v cosign >/dev/null 2>&1; then
+          echo "found=true" >> "${GITHUB_OUTPUT}"
+        else
+          echo "found=false" >> "${GITHUB_OUTPUT}"
+        fi
+
+    - name: Install cosign
+      # Only when the runner has none (GitHub-hosted runners do not). The
+      # installer checks the cosign binary against a SHA-256 pinned in it.
+      # It has no Windows ARM64 build: there the next step fails and says to
+      # put cosign on PATH or set verify-signature.
+      if: >-
+        inputs.verify-signature != 'false' && steps.cosign.outputs.found != 'true' &&
+        !(runner.os == 'Windows' && runner.arch == 'ARM64')
+      uses: sigstore/cosign-installer@756fe2d284c7292c4e9b62c8a28f1e5629c59532 # v4.1.3
+      with:
+        cosign-release: v3.1.4
+
     - name: Download and verify gop
       shell: bash
       env:
         GOP_VERSION: ${{ inputs.version }}
+        GOP_VERIFY_SIGNATURE: ${{ inputs.verify-signature }}
         GH_TOKEN: ${{ github.token }} # only used to resolve and download the public release
         GOP_INSTALL: ${{ github.action_path }}/install-gop.sh
       # Run through bash, not the file's mode bit: on Windows (Git Bash) the
