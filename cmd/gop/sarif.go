@@ -24,6 +24,7 @@ func (a *app) cmdSARIF(args []string) error {
 	top := fs.Int("top", 0, "keep only the first N results, most severe first (0: all)")
 	minSev := fs.String("min-severity", "low", "drop results below this severity: low, medium, high or critical")
 	possible := fs.Bool("include-possible", false, "include results that hold only through a not_visible hop, at level note")
+	maxResults := fs.Int("max-results", sarif.MaxResultsPerRun, fmt.Sprintf("keep at most N results per log, the most important first (1 to %d, GitHub code scanning's limit; it shows the top %d)", sarif.MaxResultsPerRun, sarif.ShownResultsPerRun))
 	if err := parse(fs, args); err != nil {
 		return err
 	}
@@ -35,6 +36,9 @@ func (a *app) cmdSARIF(args []string) error {
 	}
 	if *top < 0 {
 		return usagef("sarif: --top must not be negative, got %d", *top)
+	}
+	if *maxResults < 1 || *maxResults > sarif.MaxResultsPerRun {
+		return usagef("sarif: --max-results must be 1 to %d, got %d", sarif.MaxResultsPerRun, *maxResults)
 	}
 	if _, err := sarif.ParseSeverity(*minSev); err != nil {
 		return usagef("sarif: --min-severity: %v", err)
@@ -49,13 +53,40 @@ func (a *app) cmdSARIF(args []string) error {
 	}
 	fmt.Fprintf(a.stderr, "gop sarif: %s\n", sarifWarning)
 	if *out != "" {
+		if err := a.limitSARIF(*out, log, *maxResults); err != nil {
+			return err
+		}
 		if err := a.writeFile(*out, func(w io.Writer) error { return sarif.Write(w, log) }); err != nil {
 			return err
 		}
 		fmt.Fprintf(a.stderr, "gop sarif: %d results\n", len(log.Runs[0].Results))
 		return nil
 	}
-	return a.writeSplit(*split, sarif.Split(log))
+	logs := sarif.Split(log)
+	keys := make([]string, 0, len(logs))
+	for k := range logs {
+		keys = append(keys, k)
+	}
+	sort.Strings(keys)
+	for _, k := range keys {
+		if err := a.limitSARIF(k, logs[k], *maxResults); err != nil {
+			return err
+		}
+	}
+	return a.writeSplit(*split, logs)
+}
+
+// limitSARIF keeps l within the code scanning upload limits and --max-results
+// and says on stderr what it left out. name labels the log.
+func (a *app) limitSARIF(name string, l *sarif.Log, max int) error {
+	cut, err := sarif.Limit(l, max)
+	if err != nil {
+		return err
+	}
+	if cut.Dropped() > 0 {
+		fmt.Fprintf(a.stderr, "gop sarif: %s: %s\n", name, cut.Text())
+	}
+	return nil
 }
 
 // writeSplit writes DIR/<owner>/<repo>.sarif per repo and DIR/<org>.org.sarif

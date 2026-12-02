@@ -174,6 +174,7 @@ type data struct {
 	IssuesMore     int
 	IssuesMoreLine string
 	IssueFactors   []issueFactor // the factors some row has, for the filter
+	IssueOwners    []string      // the owning teams some row has, for the filter
 	// LockLine counts workflow uses: lines pinned in the workflow file, by
 	// an actions.lock, stale in one, and unpinned; set only when the graph
 	// has an actions.lock fact.
@@ -541,6 +542,7 @@ func build(g *graph.Graph, opts Options) data {
 	}
 	d.IssuesMoreLine = moreLine(d.IssuesMore, "issue", "issues")
 	d.IssueFactors = presentFactors(d.Issues)
+	d.IssueOwners = presentOwners(d.Issues)
 	if o, ok := ix.Ownership(); ok {
 		d.Ownership = ownershipView(o)
 	}

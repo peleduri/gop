@@ -79,6 +79,7 @@ The GitHub Action passes `--previous` when `fail-on-reach-increase` downloaded a
 - a stable `id`: the first 16 hex characters of SHA-256 over the rule and the finding's location (repo, workflow file and `uses:` value; repo and workflow file for the agent and bot-merge rules; the org for GOP002). The same value is the SARIF `gopFinding/v1` partial fingerprint and the `gop summary` `top[].id`. It changes when the rule, repo, workflow file or `uses:` value changes; it does not change with the run time, the order of findings, the evidence age, who reaches it or how much its fix removes (contract: `internal/findings`);
 - the rule and its name, severity, `evidence` (confirmed or possible) and `evidence_level` (live, inferred, audit, ...), `observed_at` (when its org was last read), org, repo, workflow, file and line;
 - the fix (`fix.id` as `gop suggest` names it, and `fix.spec` as `gop fix-plan` takes it) and what it removes (share of confirmed pairs and the terminal impact), and the principals that reach it.
+- `owner` (`team` and `source`) when the finding's repo has an owning team ([owners.md](owners.md)).
 
 Names are included (it is a local file, unlike `gop summary`) and sanitized like the rest of the report. The output is streamed, one finding per line, and the same graph gives the same bytes.
 

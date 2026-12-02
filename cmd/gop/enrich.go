@@ -4,11 +4,13 @@ import (
 	"context"
 	"fmt"
 	"io"
+	"regexp"
 	"strings"
 
 	"github.com/peleduri/gop/internal/cartography"
 	"github.com/peleduri/gop/internal/graph"
 	"github.com/peleduri/gop/internal/oidc"
+	"github.com/peleduri/gop/internal/ownermap"
 	"github.com/peleduri/gop/internal/poutine"
 )
 
@@ -29,6 +31,15 @@ const trustUsage = "cloud OIDC trust file or directory of *.json files (AWS role
 const cartographyUsage = "JSON or cypher-shell export of docs/cartography/oidc-trusts.cypher run against a Cartography Neo4j database: " +
 	"AWS role trusts of GitHub Actions and the roles CloudTrail saw each repo assume. Read locally; gop never connects to Neo4j"
 
+const ownersUsage = "owner mapping file: CSV lines of repo glob, team (for example acme-app/payments-*,payments) or YAML " +
+	"(.yaml/.yml: a list of {repo, team}); the first matching line names the repo's owning team (owner_team, source supplied). Read locally"
+
+// ownerPropRe is a valid repository custom property name.
+var ownerPropRe = regexp.MustCompile(`^[A-Za-z0-9_.$#-]{1,75}$`)
+
+const ownerOrderUsage = "comma list of owner sources to try, first match wins: supplied (--owners), custom_property " +
+	"(collect --owner-property) and codeowners (default supplied,custom_property,codeowners)"
+
 const poutineUsage = "poutine JSON report (poutine analyze_org|analyze_repo --format json): marks the workflows its findings name with " +
 	"poutine_rules and poutine_severity, and ranks reach into injectable workflows first. Read locally; gop never runs poutine"
 
@@ -44,6 +55,8 @@ func (a *app) cmdEnrich(args []string) error {
 	fs.Var(&trusts, "oidc-trust", trustUsage)
 	carto := fs.String("cartography", "", cartographyUsage)
 	pout := fs.String("poutine", "", poutineUsage)
+	owners := fs.String("owners", "", ownersUsage)
+	ownerOrder := fs.String("owner-order", "", ownerOrderUsage)
 	adv := addAdvisoryFlags(fs)
 	if err := parse(fs, args); err != nil {
 		return err
@@ -54,8 +67,18 @@ func (a *app) cmdEnrich(args []string) error {
 	if err := adv.check("enrich"); err != nil {
 		return err
 	}
-	if len(trusts) == 0 && *carto == "" && *pout == "" && !adv.set() {
-		return usagef("enrich: --oidc-trust, --cartography or --poutine (or --advisories, --advisories-live) is required")
+	order, err := graph.ParseOwnerOrder(*ownerOrder)
+	if err != nil {
+		return usagef("enrich: --owner-order: %v", err)
+	}
+	if len(trusts) == 0 && *carto == "" && *pout == "" && *owners == "" && *ownerOrder == "" && !adv.set() {
+		return usagef("enrich: --oidc-trust, --cartography, --poutine or --owners (or --advisories, --advisories-live) is required")
+	}
+	var om *ownermap.Map
+	if *owners != "" {
+		if om, err = ownermap.ReadFile(*owners); err != nil {
+			return usagef("enrich: --owners: %v", err)
+		}
 	}
 	g, err := a.loadGraph("enrich", *gp, false)
 	if err != nil {
@@ -73,6 +96,13 @@ func (a *app) cmdEnrich(args []string) error {
 	}
 	if adv.set() {
 		a.applyAdvisories(context.Background(), "enrich", g, adv)
+	}
+	switch {
+	case om != nil:
+		a.enrichOwners(g, om, order)
+	case *ownerOrder != "":
+		st := graph.ResolveOwners(g, order)
+		fmt.Fprintf(a.stderr, "gop enrich: owners re-resolved in order %s: %s\n", strings.Join(order, ","), ownerCounts(st))
 	}
 	return a.writeFile(*out, func(w io.Writer) error { return graph.Write(w, g, *indent) })
 }
@@ -142,4 +172,27 @@ func (a *app) enrichPoutine(g *graph.Graph, path string) error {
 	fmt.Fprintf(a.stderr, "gop enrich: poutine %s: %d findings: %d matched %d workflows (%d with an injection finding), %d unmatched (listed in coverage); findings are cited from poutine, evidence is unchanged\n",
 		r.File, st.Findings, st.Matched, st.Workflows, st.Injectable, len(st.Unmatched))
 	return nil
+}
+
+// enrichOwners applies a supplied owner mapping and prints what it did.
+func (a *app) enrichOwners(g *graph.Graph, m *ownermap.Map, order []string) {
+	st := ownermap.Apply(g, m, order)
+	for _, r := range st.Unused {
+		fmt.Fprintf(a.stderr, "gop enrich: warning: %s line %d: %s matches no repo\n", m.File, r.Line, r.Glob)
+	}
+	none := st.Repos
+	for _, n := range st.Owners {
+		none -= n
+	}
+	fmt.Fprintf(a.stderr, "gop enrich: owners %s: %d rules matched %d of %d repos; owners by source: %s; %d repos have no owner (never guessed)\n",
+		m.File, len(m.Rules), st.Matched, st.Repos, ownerCounts(st.Owners), none)
+}
+
+// ownerCounts renders repos per owner source in graph.DefaultOwnerOrder.
+func ownerCounts(c map[string]int) string {
+	parts := make([]string, 0, len(graph.DefaultOwnerOrder))
+	for _, s := range graph.DefaultOwnerOrder {
+		parts = append(parts, fmt.Sprintf("%s %d", s, c[s]))
+	}
+	return strings.Join(parts, ", ")
 }

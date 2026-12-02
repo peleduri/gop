@@ -343,12 +343,13 @@ var pageTmpl = template.Must(template.New("report").Funcs(template.FuncMap{"icon
 <form id="is-filters" class="filters is-filters" hidden>
 <label>Severity <select name="sev"><option value="">any</option><option value="critical">critical</option><option value="high">high</option><option value="medium">medium</option></select></label>
 <label>Risk factor <select name="f"><option value="">any</option>{{range .IssueFactors}}<option value="{{.Key}}">{{.Label}}</option>{{end}}</select></label>
-<label>Evidence <select name="ev"><option value="">confirmed and possible</option><option value="confirmed">confirmed</option><option value="possible">possible</option></select></label>
+<label>Evidence <select name="ev"><option value="">confirmed and possible</option><option value="confirmed">confirmed</option><option value="possible">possible</option></select></label>{{if .IssueOwners}}
+<label>Owner <select name="o"><option value="">any</option>{{range .IssueOwners}}<option value="{{.}}">{{.}}</option>{{end}}<option value="-">no known owner</option></select></label>{{end}}
 <button type="button" id="is-reset">Reset</button>
 </form>
 <p id="is-count" class="note" role="status" aria-live="polite"></p>
-<ol class="issues card flush" aria-label="Issues, most severe first">{{range .Issues}}<li class="is-row" data-sev="{{.Sev}}" data-f="{{.FactorKeys}}" data-ev="{{if .Confirmed}}confirmed{{else}}possible{{end}}" data-k="{{.Kind}}">
-<details class="is-d{{if not .Confirmed}} is-p{{end}}" id="{{.ID}}"><summary class="is-s"><span class="is-sev"><span class="sev s-{{.Sev}}">{{.Sev}}</span></span><span class="is-main"><span class="is-t">{{.Title}}</span><span class="is-chips">{{range .Factors}}<span class="rf">{{.Label}}</span>{{end}}</span></span><span class="is-ev">{{if .Confirmed}}<span class="badge live"><span aria-hidden="true">✓</span> confirmed</span>{{else}}<span class="badge nv"><span aria-hidden="true">?</span> possible</span>{{end}}</span><span class="is-w"><code>{{.Where}}</code><span class="src">{{.WhereKind}} in {{.Org}}{{if .Used}}, used by {{.Used}}{{end}}</span></span></summary>
+<ol class="issues card flush" aria-label="Issues, most severe first">{{range .Issues}}<li class="is-row" data-sev="{{.Sev}}" data-f="{{.FactorKeys}}" data-ev="{{if .Confirmed}}confirmed{{else}}possible{{end}}" data-k="{{.Kind}}"{{if $.IssueOwners}} data-o="{{if .Owner}}{{.Owner}}{{else}}-{{end}}"{{end}}>
+<details class="is-d{{if not .Confirmed}} is-p{{end}}" id="{{.ID}}"><summary class="is-s"><span class="is-sev"><span class="sev s-{{.Sev}}">{{.Sev}}</span></span><span class="is-main"><span class="is-t">{{.Title}}</span><span class="is-chips">{{range .Factors}}<span class="rf">{{.Label}}</span>{{end}}</span></span><span class="is-ev">{{if .Confirmed}}<span class="badge live"><span aria-hidden="true">✓</span> confirmed</span>{{else}}<span class="badge nv"><span aria-hidden="true">?</span> possible</span>{{end}}</span><span class="is-w"><code>{{.Where}}</code><span class="src">{{.WhereKind}} in {{.Org}}{{if .Used}}, used by {{.Used}}{{end}}{{if .Owner}}, owner {{.Owner}}{{end}}</span></span></summary>
 <div class="is-b" data-is-body>
 <h3 class="is-bt">{{.Title}}</h3>
 <p class="is-why">{{ticks .Why}}</p>

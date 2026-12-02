@@ -848,8 +848,8 @@ if(list&&dr){
 var rows=Array.prototype.slice.call(list.querySelectorAll(".is-row")),form=document.getElementById("is-filters"),cnt=document.getElementById("is-count"),none=document.getElementById("is-none");
 var body=document.getElementById("is-drawer-body"),title=document.getElementById("is-drawer-t"),cur=null,back=null;
 function filter(){
-var sev=form.elements.sev.value,f=form.elements.f.value,ev=form.elements.ev.value,n=0;
-rows.forEach(function(r){var on=(!sev||r.getAttribute("data-sev")===sev)&&(!f||(" "+r.getAttribute("data-f")+" ").indexOf(" "+f+" ")>=0)&&(!ev||r.getAttribute("data-ev")===ev);r.hidden=!on;if(on){n++;}});
+var sev=form.elements.sev.value,f=form.elements.f.value,ev=form.elements.ev.value,o=form.elements.o?form.elements.o.value:"",n=0;
+rows.forEach(function(r){var on=(!sev||r.getAttribute("data-sev")===sev)&&(!f||(" "+r.getAttribute("data-f")+" ").indexOf(" "+f+" ")>=0)&&(!ev||r.getAttribute("data-ev")===ev)&&(!o||r.getAttribute("data-o")===o);r.hidden=!on;if(on){n++;}});
 cnt.textContent="Showing "+n+" of "+rows.length+" issues"+(n<rows.length?" (filtered)":"")+".";
 none.hidden=n>0;
 }

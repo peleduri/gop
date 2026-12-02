@@ -126,6 +126,11 @@ type Config struct {
 	// above MaxParallel are capped. Token mode always reads sequentially:
 	// one token has one budget. The graph is the same either way.
 	Parallel int
+	// OwnerProperty, when set, names the repository custom property that
+	// holds a repo's owning team: gop reads every org's property values
+	// (GET /orgs/{org}/properties/values, one request per 100 repos) into
+	// owner_custom_property (properties.go). Empty skips the read.
+	OwnerProperty string
 }
 
 // Source API labels recorded on edges and used in coverage.
@@ -511,6 +516,9 @@ func (k *collector) run(ctx context.Context) error {
 		if err := k.collectRepos(ctx, o); err != nil {
 			return err
 		}
+		if err := k.collectOwnerProperty(ctx, o); err != nil {
+			return err
+		}
 		k.canPush(o)
 		if err := k.collectPushGrants(ctx, o); err != nil {
 			return err
@@ -634,6 +642,7 @@ func (k *collector) graph() *graph.Graph {
 		g.Coverage = []graph.Coverage{}
 	}
 	for _, n := range k.nodes {
+		graph.ResolveOwner(n, nil)
 		if len(n.Attrs) == 0 {
 			n.Attrs = nil
 		}

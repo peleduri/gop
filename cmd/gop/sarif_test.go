@@ -2,6 +2,7 @@ package main
 
 import (
 	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
 	"sort"
@@ -33,6 +34,8 @@ func TestSARIFUsageErrors(t *testing.T) {
 		{"sarif", "--out", "-"},
 		{"sarif", "--graph", fixture, "--demo", "--out", "-"},
 		{"sarif", "--graph", fixture, "--out", "-", "extra"},
+		{"sarif", "--graph", fixture, "--out", "-", "--max-results", "0"},
+		{"sarif", "--graph", fixture, "--out", "-", "--max-results", "25001"},
 	} {
 		if r := runApp(t, nil, nil, args...); r.code != exitUsage {
 			t.Errorf("%v: code %d, want 2 (stderr %q)", args, r.code, r.stderr)
@@ -135,5 +138,52 @@ func TestSafeName(t *testing.T) {
 		if got := safeName(s); got != want {
 			t.Errorf("safeName(%q) = %v, want %v", s, got, want)
 		}
+	}
+}
+
+// TestSARIFMaxResults: --max-results keeps the most severe results, adds one
+// notification with the dropped count and says so on stderr; the split logs
+// are limited one by one.
+func TestSARIFMaxResults(t *testing.T) {
+	all := runApp(t, nil, nil, "sarif", "--graph", fixture, "--out", "-")
+	var full sarif.Log
+	if err := json.Unmarshal([]byte(all.stdout), &full); err != nil {
+		t.Fatal(err)
+	}
+	n := len(full.Runs[0].Results)
+	if n < 3 || len(full.Runs[0].Invocations) != 0 {
+		t.Fatalf("fixture has %d results, invocations %+v", n, full.Runs[0].Invocations)
+	}
+	r := runApp(t, nil, nil, "sarif", "--graph", fixture, "--out", "-", "--max-results", "2")
+	if r.code != exitOK {
+		t.Fatalf("%+v", r)
+	}
+	var l sarif.Log
+	if err := json.Unmarshal([]byte(r.stdout), &l); err != nil {
+		t.Fatal(err)
+	}
+	inv := l.Runs[0].Invocations
+	if len(l.Runs[0].Results) != 2 || len(inv) != 1 || len(inv[0].ToolExecutionNotifications) != 1 {
+		t.Fatalf("results %d, invocations %+v", len(l.Runs[0].Results), inv)
+	}
+	want := fmt.Sprintf("left out %d of %d results", n-2, n)
+	if !strings.Contains(inv[0].ToolExecutionNotifications[0].Message.Text, want) || !strings.Contains(r.stderr, want) {
+		t.Errorf("notification %q, stderr %q: want %q", inv[0].ToolExecutionNotifications[0].Message.Text, r.stderr, want)
+	}
+	dir := t.TempDir()
+	if r := runApp(t, nil, nil, "sarif", "--graph", fixture, "--split-by-repo", dir, "--max-results", "1"); r.code != exitOK {
+		t.Fatalf("%+v", r)
+	}
+	err := filepath.WalkDir(dir, func(p string, d os.DirEntry, err error) error {
+		if err != nil || d.IsDir() {
+			return err
+		}
+		if got := len(readSARIF(t, p).Runs[0].Results); got != 1 {
+			t.Errorf("%s: %d results, want 1", p, got)
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
 	}
 }

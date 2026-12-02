@@ -15,7 +15,7 @@ result per fixable edge, for teams that triage in a code-scanning style queue.
 It is opt-in and works offline on a graph file:
 
 ```text
-gop sarif --graph graph.json --out gop.sarif [--top N] [--min-severity low|medium|high|critical] [--include-possible]
+gop sarif --graph graph.json --out gop.sarif [--top N] [--max-results N] [--min-severity low|medium|high|critical] [--include-possible]
 gop sarif --graph graph.json --split-by-repo DIR [same filters]
 ```
 
@@ -28,6 +28,38 @@ gop sarif --graph graph.json --split-by-repo DIR [same filters]
 - `--min-severity` drops results below a severity (default `low`: keep all).
 - `--include-possible` keeps results that hold only through a `not_visible`
   hop. They are dropped by default and, when kept, get `level: note`.
+- `--max-results N` keeps at most N results per log (1 to 25,000, default
+  25,000), for a smaller upload. See [Upload limits](#upload-limits).
+
+## Upload limits
+
+GitHub code scanning rejects a SARIF file over its
+[upload limits](https://docs.github.com/en/code-security/code-scanning/integrating-with-code-scanning/sarif-support-for-code-scanning#file-compatibility):
+at the time of writing 10 MB gzip-compressed per file, 25,000 results per run
+(of which it shows the top 5,000, prioritized by severity) and 1,000 locations
+per result. `gop sarif` keeps every log it writes under them (the constants
+are in `internal/sarif/limits.go`):
+
+- A result never has more than 1,000 locations (gop's have one or two).
+- When a log has more results than `--max-results` (default 25,000), gop keeps
+  the most important ones: most severe first, then confirmed before possible,
+  then known advisories (GOP003) and exposed agents (GOP004), then the share of
+  reach the fix removes, then the fingerprint, so the same graph is always cut
+  the same way. Every critical and high result is kept as long as there are
+  fewer of them than the cap. The kept results stay in the usual order.
+- When the gzip-compressed file would still be over 10 MB, gop drops more of
+  the least important results until it fits.
+- A cut log carries one `warning` notification in
+  `runs[0].invocations[0].toolExecutionNotifications` with how many results
+  were left out and how to get them, gop prints the same line on stderr, and
+  the exit code stays 0.
+- With `--split-by-repo` the limits apply to each repo's log on its own, so
+  splitting is the way to get every result into code scanning;
+  `gop report --format json` lists every finding too.
+
+A log within the limits is written exactly as before. Since code scanning
+shows only the top 5,000 results, `--max-results 5000` makes what you upload
+the same as what it shows.
 
 ## Rules
 
@@ -125,6 +157,7 @@ Every result carries a `properties` bag:
 | `advisories` | GOP003: the advisory IDs behind the result |
 | `agent` | GOP004: the agent kinds the workflow runs (attr `agent`) |
 | `agent_fixes` | GOP004: the changes that shrink the agent's exposure, most effective first |
+| `owner_team`, `owner_source` | the owning team of `repository` and its source (`supplied`, `custom_property` or `codeowners`); absent when the repo has no known owner ([owners.md](owners.md)) |
 
 ## Fingerprints
 

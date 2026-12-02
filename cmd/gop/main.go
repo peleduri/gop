@@ -58,10 +58,12 @@ Usage:
               [--oidc-trust <files>] [--github-url URL] [--verbose] [--advisories <zip|dir> | --advisories-live]
               [--cache-dir DIR [--resume] [--incremental [--full-every DAYS]]] [--max-requests N] [--reserve N] [--priority a,b]
               [--merge-into graph.json --orgs a,b [--merge-force]] [--stats-out stats.json]
+              [--owner-property NAME] [--owner-order supplied,custom_property,codeowners]
   gop enrich  --graph graph.json [--oidc-trust <file|dir>[,...]] [--cartography export.json] [--poutine report.json]
+              [--owners owners.csv|owners.yaml] [--owner-order ...]
               [--advisories <zip|dir> | --advisories-live] --out graph2.json
   gop advisories update [--out PATH]
-  gop doctor  --enterprise <slug> [--github-url URL] [--orgs a,b] [--format text|json]
+  gop doctor  --enterprise <slug> [--github-url URL] [--orgs a,b] [--format text|json] [--owner-property NAME]
               [--app-id N --app-key-file PATH [--parallel N]]
   gop demo    [--size small|medium|large|xl] [--seed N] [--out graph.json] [--indent]
   gop serve   --graph graph.json | --demo  [--baseline old.json]
@@ -80,7 +82,7 @@ Usage:
   gop what-if --graph graph.json | --demo  [--pin <action>]... [--lower-default-perm <org>]... [--to read|none]
               [--restrict-token <workflow>]... [--harden-trigger <workflow>]... [--reduce-owners N]
               [--top N] [--limit N] [--format text|markdown|json]
-  gop sarif   --graph graph.json | --demo  --out gop.sarif | --split-by-repo DIR [--top N]
+  gop sarif   --graph graph.json | --demo  --out gop.sarif | --split-by-repo DIR [--top N] [--max-results N]
               [--min-severity low|medium|high|critical] [--include-possible]
   gop summary --graph graph.json | --demo  --out summary.json [--names] [--top N]
   gop pin     --action <owner/repo@ref> [--graph graph.json [--repo owner/repo] [--offline]]
@@ -371,6 +373,9 @@ func (a *app) cmdCollect(args []string) error {
 		"resumed, replayed, errors by status, retries, GraphQL points) as JSON to this file; also written for a partial graph")
 	verbose := fs.Bool("verbose", false, "log every per-repository not-visible error (for example collaborators the token "+
 		"cannot list) instead of one summary line per org (or set GOP_VERBOSE=1)")
+	ownerProp := fs.String("owner-property", "", "repository custom property that names each repo's owning team: read with one "+
+		"GET /orgs/{org}/properties/values per 100 repos into owner_team (source custom_property); off by default")
+	ownerOrder := fs.String("owner-order", "", ownerOrderUsage)
 	var trusts trustFlag
 	fs.Var(&trusts, "oidc-trust", trustUsage+" (runs gop enrich after collection)")
 	adv := addAdvisoryFlags(fs)
@@ -400,6 +405,13 @@ func (a *app) cmdCollect(args []string) error {
 	}
 	if err := checkParallel("collect", *parallel); err != nil {
 		return err
+	}
+	order, err := graph.ParseOwnerOrder(*ownerOrder)
+	if err != nil {
+		return usagef("collect: --owner-order: %v", err)
+	}
+	if *ownerProp != "" && !ownerPropRe.MatchString(*ownerProp) {
+		return usagef("collect: --owner-property %q is not a custom property name", *ownerProp)
 	}
 	base, err := loadMergeBase(*mergeInto, *mergeForce, *ent, splitList(*orgs))
 	if err != nil {
@@ -436,6 +448,7 @@ func (a *app) cmdCollect(args []string) error {
 		Incremental:      *incremental,
 		FullEvery:        time.Duration(*fullEvery) * 24 * time.Hour,
 		Parallel:         *parallel,
+		OwnerProperty:    *ownerProp,
 		MergeInto:        base,
 		MergeForce:       *mergeForce,
 		Verbose:          *verbose || envTrue(a.getenv("GOP_VERBOSE")),
@@ -461,6 +474,9 @@ func (a *app) cmdCollect(args []string) error {
 		}
 	}
 	a.applyAdvisories(ctx, "collect", g, adv)
+	if *ownerOrder != "" {
+		graph.ResolveOwners(g, order)
+	}
 	write := func(w io.Writer) error { return graph.Write(w, g, *indent) }
 	if base != nil {
 		data, err := validMerged(g, *indent)

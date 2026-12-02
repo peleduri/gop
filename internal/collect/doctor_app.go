@@ -31,7 +31,7 @@ var appPermissionEffects = map[string]string{
 // doctorApp runs the preflight in GitHub App mode.
 func doctorApp(ctx context.Context, cfg DoctorConfig) (*DoctorReport, error) {
 	acfg := Config{Enterprise: cfg.Enterprise, Token: cfg.Token, AppID: cfg.AppID,
-		AppPrivateKeyPEM: cfg.AppPrivateKeyPEM, AppPermissions: cfg.AppPermissions}
+		AppPrivateKeyPEM: cfg.AppPrivateKeyPEM, AppPermissions: cfg.AppPermissions, OwnerProperty: cfg.OwnerProperty}
 	if err := acfg.validateAuth(); err != nil {
 		return nil, errors.New("doctor" + strings.TrimPrefix(err.Error(), "collect"))
 	}
@@ -105,6 +105,9 @@ func (d *doctor) runApp(ctx context.Context, a *appAuth) error {
 		}
 		if o.Status == "ok" {
 			readable++
+			if err := d.ownerPropertyCheck(ctx, c, in.login); err != nil {
+				return err
+			}
 			if rateClient == nil {
 				rateClient = c
 			}

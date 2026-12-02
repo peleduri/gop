@@ -133,6 +133,9 @@ type DoctorConfig struct {
 	// Parallel is the collect --parallel value the estimate assumes for
 	// GitHub App mode (0 means DefaultParallel).
 	Parallel int
+	// OwnerProperty is the collect --owner-property value: when set, doctor
+	// checks each readable org's repository custom property values.
+	OwnerProperty string
 }
 
 // DoctorCheck is one line of the checks table.
@@ -700,6 +703,9 @@ func (d *doctor) orgs(ctx context.Context, e *doctorEnterprise) error {
 		}
 		if o.Status == "ok" {
 			readable++
+			if err := d.ownerPropertyCheck(ctx, d.c, login); err != nil {
+				return err
+			}
 		}
 		r.Orgs = append(r.Orgs, o)
 	}
