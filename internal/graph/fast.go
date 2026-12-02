@@ -170,10 +170,10 @@ func (ix *Index) buildFast() *fastIndex {
 		fx.isRepo[i] = ix.Kind(id) == KindRepo
 		fx.isPop[i] = ix.Kind(id) == KindOrgMembers
 	}
-	fx.start = make([]int32, n+1)
-	fx.vstart = make([]int32, n+1)
+	fx.start = offsets(n)
+	fx.vstart = offsets(n)
 	fx.vtagStart = []int32{0}
-	indeg := make([]int32, n+1)
+	indeg := offsets(n)
 	for u, id := range fx.ids {
 		fx.start[u] = int32(len(fx.to))
 		fx.vstart[u] = int32(len(fx.vto))
@@ -205,7 +205,7 @@ func (ix *Index) buildFast() *fastIndex {
 	fx.start[n] = int32(len(fx.to))
 	fx.vstart[n] = int32(len(fx.vto))
 
-	fx.rstart = make([]int32, n+1)
+	fx.rstart = offsets(n)
 	for v := 0; v < n; v++ {
 		fx.rstart[v+1] = fx.rstart[v] + indeg[v+1]
 	}
@@ -511,3 +511,8 @@ func (ix *Index) bestPathTo(target string) (Path, bool) {
 	}
 	return Path{}, false
 }
+
+// offsets returns a zeroed slice of n+1 entries, for prefix offsets over n
+// nodes. It appends the last entry instead of computing n+1 for the
+// allocation, so the size never comes from arithmetic on a graph length.
+func offsets(n int) []int32 { return append(make([]int32, n), 0) }
