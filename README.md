@@ -413,7 +413,7 @@ Tens of orgs and thousands of repositories do not fit one plain run. The Action'
 
 ### Fail the job when confirmed reach grows
 
-A scheduled run nobody reads catches nothing. With `fail-on-reach-increase: "true"`, the Action compares this run's graph with the `gop-posture` artifact (or the name in `baseline-artifact`) of the newest previous successful run of the same workflow on the default branch, using `gop diff --fail-on confirmed-increase`. When confirmed (principal, repo) pairs grew, for example a new unpinned ref or a raised default permission, the job fails after the artifact upload, so the normal Actions failure notification reaches you and the artifact is kept. The run's `report.html` then opens with what changed since the baseline.
+A scheduled run nobody reads catches nothing. With `fail-on-reach-increase: "true"`, the Action compares this run's graph with the `gop-posture` artifact (or the name in `baseline-artifact`) of the newest previous successful `push`, `schedule` or `workflow_dispatch` run of the same workflow on the default branch of this repository (never a pull request run, so a fork branch named like the default branch cannot become the baseline), using `gop diff --fail-on confirmed-increase`. When confirmed (principal, repo) pairs grew, for example a new unpinned ref or a raised default permission, the job fails after the artifact upload, so the normal Actions failure notification reaches you and the artifact is kept. The run's `report.html` then opens with what changed since the baseline.
 
 ```yaml
 on:
