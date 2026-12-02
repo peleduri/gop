@@ -83,8 +83,9 @@ inputs:
   fail-on-reach-increase:
     description: >-
       "true" to compare this run's graph with the graph from the previous
-      successful run of the same workflow on the default branch, and fail the
-      job (after the artifact upload) when confirmed reach grew. The diff
+      successful push, schedule or workflow_dispatch run of the same workflow
+      on the default branch of this repository (never a pull request run),
+      and fail the job (after the artifact upload) when confirmed reach grew. The diff
       (diff.md and diff.json) goes only into the artifact; the log and step
       summary never name nodes. Needs "actions: read" in the workflow's
       permissions. With no previous artifact the gate logs "no baseline,
@@ -294,33 +295,11 @@ runs:
       env:
         GH_TOKEN: ${{ github.token }} # needs actions: read to list runs and artifacts
         GOP_BASELINE_NAME: ${{ inputs.baseline-artifact }}
-      run: |
-        set -euo pipefail
-        repo="${GITHUB_REPOSITORY}"
-        if ! workflow_id="$(gh api "repos/${repo}/actions/runs/${GITHUB_RUN_ID}" --jq .workflow_id)"; then
-          echo "gop action: cannot read this workflow run; fail-on-reach-increase needs 'actions: read' in the workflow permissions"
-          exit 1
-        fi
-        # Strip any CR so the same parsing works in Git Bash on Windows.
-        workflow_id="${workflow_id%$'\r'}"
-        branch="$(gh api "repos/${repo}" --jq .default_branch)"
-        branch="${branch%$'\r'}"
-        run_id=""
-        for id in $(gh api -X GET "repos/${repo}/actions/workflows/${workflow_id}/runs" \
-            -f status=success -f branch="${branch}" -f per_page=30 --jq '.workflow_runs[].id' | tr -d '\r'); do
-          if [ "${id}" = "${GITHUB_RUN_ID}" ]; then continue; fi
-          n="$(gh api -X GET "repos/${repo}/actions/runs/${id}/artifacts" -f name="${GOP_BASELINE_NAME}" \
-            --jq '[.artifacts[] | select(.expired | not)] | length')"
-          n="${n%$'\r'}"
-          if [ "${n}" -gt 0 ]; then run_id="${id}"; break; fi
-        done
-        if [ -z "${run_id}" ]; then
-          echo "gop action: no baseline, skipping"
-          echo "found=false" >> "${GITHUB_OUTPUT}"
-          exit 0
-        fi
-        echo "gop action: baseline from run ${run_id}"
-        { echo "found=true"; echo "run-id=${run_id}"; } >> "${GITHUB_OUTPUT}"
+        GOP_FIND_BASELINE: ${{ github.action_path }}/find-baseline.sh
+      # Only push, schedule and workflow_dispatch runs of this repository on
+      # its default branch count, never a fork pull_request run whose branch
+      # has the same name: see find-baseline.sh.
+      run: bash "${GOP_FIND_BASELINE}"
 
     - name: Download baseline
       if: steps.baseline.outputs.found == 'true'

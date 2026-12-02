@@ -427,6 +427,14 @@ flags may change in minor releases.
   tag. New input `verify-signature` (default `"true"`); `"false"` keeps only
   the checksum check, for runners that cannot reach Sigstore. The README and
   docs examples now set `version` next to the pinned Action SHA (#270).
+- The Action's reach-gate baseline lookup (`fail-on-reach-increase`) no
+  longer accepts a pull request run. The runs API's `branch` filter matches a
+  run's head branch name, so a fork `pull_request` run whose branch is named
+  like the default branch could become the baseline and make a real reach
+  increase read as clean. Only successful `push`, `schedule` and
+  `workflow_dispatch` runs whose head repository is the scanning repository
+  and whose head branch is the default branch count now. The lookup moved to
+  `action/find-baseline.sh` and is tested against a fake API.
 - `gop serve` now answers requests that arrive just before its input closes.
   A client that wrote its requests and closed stdin at once
   (`echo '...' | gop serve`, scripts, CI) got no replies and exit 0, because
