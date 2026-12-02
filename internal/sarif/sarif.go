@@ -9,6 +9,7 @@
 package sarif
 
 import (
+	"bytes"
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
@@ -23,6 +24,7 @@ import (
 	"github.com/peleduri/gop/internal/fixplan"
 	"github.com/peleduri/gop/internal/graph"
 	"github.com/peleduri/gop/internal/mcpserver"
+	"github.com/peleduri/gop/internal/sanitize"
 )
 
 // Version is the SARIF version gop writes.
@@ -692,7 +694,7 @@ func (en *engine) whoPhrase(ps []string, max int) string {
 	for i, p := range ps {
 		b := bucket[keys[i]]
 		if len(b) <= max {
-			items = append(items, p)
+			items = append(items, name(p))
 			continue
 		}
 		if done[keys[i]] {
@@ -701,7 +703,7 @@ func (en *engine) whoPhrase(ps []string, max int) string {
 		done[keys[i]] = true
 		g := graph.RiskGroup{GroupScore: graph.Score{Principal: b[0]}, Members: b}
 		g.Via, g.ViaScope = en.ix.SharedVia(b)
-		items = append(items, mcpserver.GroupWho(en.ix, g))
+		items = append(items, phrase(mcpserver.GroupWho(en.ix, g)))
 	}
 	return listPhrase(items, max)
 }
@@ -711,6 +713,70 @@ func listPhrase(ps []string, max int) string {
 		return strings.Join(ps, ", ")
 	}
 	return strings.Join(ps[:max], ", ") + fmt.Sprintf(" and %d more", len(ps)-max)
+}
+
+// MaxMessage caps a result's message.text, in runes.
+const MaxMessage = 2 * sanitize.MaxLine
+
+// Repo, workflow file, login, team, org and action names in a message are
+// written by whoever can create them, and code scanning shows the message to
+// reviewers and to the assistants that triage alerts. So every graph-derived
+// value goes through name or phrase, and the whole message through message:
+// control, bidi, zero-width and tag characters become visible escapes,
+// Markdown links and autolinks are broken, and the length is capped.
+
+// name makes one graph-derived value safe for message.text: escaped, capped
+// at sanitize.MaxValue runes and unable to form a link.
+func name(s string) string { return sanitize.NoLinks(sanitize.Truncate(s, sanitize.MaxValue)) }
+
+// phrase is name for generated text that may embed names (notes, fixes,
+// group labels), capped at sanitize.MaxLine runes.
+func phrase(s string) string { return sanitize.NoLinks(sanitize.Truncate(s, sanitize.MaxLine)) }
+
+// message caps a message built from name and phrase pieces at MaxMessage
+// runes. It also escapes any unsafe character a constant part might carry.
+func message(s string) Message { return Message{Text: sanitize.Truncate(s, MaxMessage)} }
+
+// names applies name to each value.
+func names(ps []string) []string {
+	out := make([]string, len(ps))
+	for i, p := range ps {
+		out[i] = name(p)
+	}
+	return out
+}
+
+// artifactURI is a repo-relative path as a SARIF artifactLocation.uri: a
+// relative reference (RFC 3986 section 4.2) whose path percent-decodes back
+// to p. Unreserved characters, sub-delims, '@' and '/' stay as they are;
+// everything else, including ':' (which could read as a scheme), '%' and
+// every byte of a non-ASCII character, is percent-encoded. A leading '/' is
+// encoded too, so the reference never starts with an authority ("//").
+func artifactURI(p string) string {
+	const hexDigits = "0123456789ABCDEF"
+	var b strings.Builder
+	b.Grow(len(p))
+	for i := 0; i < len(p); i++ {
+		c := p[i]
+		if uriKeep(c) || (c == '/' && i > 0) {
+			b.WriteByte(c)
+			continue
+		}
+		b.WriteByte('%')
+		b.WriteByte(hexDigits[c>>4])
+		b.WriteByte(hexDigits[c&0xf])
+	}
+	return b.String()
+}
+
+// uriKeep reports whether c may appear unencoded in a path segment:
+// unreserved, sub-delims or '@' (RFC 3986 pchar, without ':').
+func uriKeep(c byte) bool {
+	switch {
+	case c >= 'a' && c <= 'z', c >= 'A' && c <= 'Z', c >= '0' && c <= '9':
+		return true
+	}
+	return strings.IndexByte("-._~!$&'()*+,;=@", c) >= 0
 }
 
 // pinResults makes one GOP001 result per uses: line of the action whose
@@ -777,17 +843,17 @@ func (en *engine) pinResults(f graph.PinRef) []Result {
 			where = logical(from).Name
 		}
 		msg := fmt.Sprintf("%s uses %s, a mutable ref that %s can change; this reaches %s. Pin %s to a commit SHA.",
-			where, uses, who, terminalPhrase(t), uses)
+			name(where), name(uses), who, terminalPhrase(t), name(uses))
 		loc := Location{LogicalLocations: []LogicalLocation{logical(from)}}
 		if s.File != "" {
-			loc.PhysicalLocation = &PhysicalLocation{ArtifactLocation: ArtifactLocation{URI: s.File}}
+			loc.PhysicalLocation = &PhysicalLocation{ArtifactLocation: ArtifactLocation{URI: artifactURI(s.File)}}
 			if s.Line > 0 {
 				loc.PhysicalLocation.Region = &Region{StartLine: s.Line, StartColumn: s.Col}
 			}
 		}
 		out = append(out, Result{
 			RuleID: RuleMutableRef, RuleIndex: ruleIndex(RuleMutableRef), Level: level(sev, possible),
-			Message:             Message{Text: msg},
+			Message:             message(msg),
 			Locations:           []Location{loc},
 			PartialFingerprints: fingerprints(RuleMutableRef, s.Repo, s.File, uses),
 			Properties: Properties{
@@ -810,14 +876,14 @@ func (en *engine) advisoryResults(action string) []Result {
 	plan := fixplan.Build(en.ix, graph.PinRef{Action: action})
 	uses := strings.TrimPrefix(action, "action:")
 	_, ref := fixplanSplit(uses)
-	ids := strings.Join(graph.AdvisoryIDs(n), ", ")
+	ids := strings.Join(names(graph.AdvisoryIDs(n)), ", ")
 	advSev := n.Attrs[graph.AttrAdvisorySeverity]
 	if severityRank(advSev) < 0 {
 		advSev = SeverityHigh
 	}
 	fix := "Remove or replace it: the advisory names no fixed version."
 	if t := fixplan.FixedRef(n, ref); t != "" {
-		fix = fmt.Sprintf("Move to %s or a commit SHA after it.", t)
+		fix = fmt.Sprintf("Move to %s or a commit SHA after it.", name(t))
 	}
 	// One line per uses: gop could edit, plus one per uses: an actions.lock
 	// pins to a commit the advisory lists as affected.
@@ -876,26 +942,26 @@ func (en *engine) advisoryResults(action string) []Result {
 		}
 		advs := graph.AdvisoryIDs(n)
 		msg := fmt.Sprintf("%s uses %s, a version with a known advisory (%s); it runs with %s. %s",
-			where, uses, ids, terminalPhrase(t), fix)
+			name(where), name(uses), ids, terminalPhrase(t), fix)
 		if s.lock != nil {
 			advs = strings.Split(s.lock.Advisories, ",")
 			lfix := "Remove or replace it, then rerun gh actions-lock: the advisory names no fixed version."
 			if s.lock.Fixed != "" {
-				lfix = fmt.Sprintf("Rerun gh actions-lock after moving to %s.", s.lock.Fixed)
+				lfix = fmt.Sprintf("Rerun gh actions-lock after moving to %s.", name(s.lock.Fixed))
 			}
 			msg = fmt.Sprintf("%s uses %s, which actions.lock pins to %s, a commit with a known advisory (%s); it runs with %s. %s",
-				where, uses, s.lock.SHA, strings.Join(advs, ", "), terminalPhrase(t), lfix)
+				name(where), name(uses), name(s.lock.SHA), strings.Join(names(advs), ", "), terminalPhrase(t), lfix)
 		}
 		loc := Location{LogicalLocations: []LogicalLocation{logical(s.from)}}
 		if s.file != "" {
-			loc.PhysicalLocation = &PhysicalLocation{ArtifactLocation: ArtifactLocation{URI: s.file}}
+			loc.PhysicalLocation = &PhysicalLocation{ArtifactLocation: ArtifactLocation{URI: artifactURI(s.file)}}
 			if s.line > 0 {
 				loc.PhysicalLocation.Region = &Region{StartLine: s.line, StartColumn: s.col}
 			}
 		}
 		out = append(out, Result{
 			RuleID: RuleAdvisory, RuleIndex: ruleIndex(RuleAdvisory), Level: level(sev, s.possible),
-			Message:             Message{Text: msg},
+			Message:             message(msg),
 			Locations:           []Location{loc},
 			PartialFingerprints: fingerprints(RuleAdvisory, s.repo, s.file, uses),
 			Properties: Properties{
@@ -966,17 +1032,17 @@ func (en *engine) agentResult(w string) (Result, bool) {
 		holds = "a read-only token"
 	}
 	msg := fmt.Sprintf("%s runs %s, which %s can start on %s; the agent job holds %s and reaches %s.",
-		orDefault(file, logical(w).Name), n.Attrs[graph.AttrAgent], who, at.Attrs["trigger"], holds, terminalPhrase(t))
+		name(orDefault(file, logical(w).Name)), name(n.Attrs[graph.AttrAgent]), who, name(at.Attrs["trigger"]), phrase(holds), terminalPhrase(t))
 	if p := n.Attrs[graph.AttrAgentPrompt]; p != "" {
-		msg += " Untrusted text reaches the prompt: " + strings.ReplaceAll(p, ",", ", ") + "."
+		msg += " Untrusted text reaches the prompt: " + phrase(strings.ReplaceAll(p, ",", ", ")) + "."
 	}
 	fixes := graph.AgentFixes(n)
 	if len(fixes) > 0 {
-		msg += " " + fixes[0]
+		msg += " " + phrase(fixes[0])
 	}
 	loc := Location{LogicalLocations: []LogicalLocation{logical(w)}}
 	if file != "" {
-		loc.PhysicalLocation = &PhysicalLocation{ArtifactLocation: ArtifactLocation{URI: file}}
+		loc.PhysicalLocation = &PhysicalLocation{ArtifactLocation: ArtifactLocation{URI: artifactURI(file)}}
 		if l, _ := strconv.Atoi(at.Attrs[graph.AttrLine]); l > 0 {
 			loc.PhysicalLocation.Region = &Region{StartLine: l}
 		}
@@ -988,7 +1054,7 @@ func (en *engine) agentResult(w string) (Result, bool) {
 	spec, _ := fixplan.Spec(graph.HardenTrigger{Workflow: w})
 	return Result{
 		RuleID: RuleAgent, RuleIndex: ruleIndex(RuleAgent), Level: level(sev, possible),
-		Message:             Message{Text: msg},
+		Message:             message(msg),
 		Locations:           []Location{loc},
 		PartialFingerprints: fingerprints(RuleAgent, repo, file),
 		Properties: Properties{
@@ -1055,14 +1121,14 @@ func (en *engine) memoryResult(w string) (Result, bool) {
 		who = en.whoPhrase(poss, 3) + " (possible)"
 	}
 	msg := fmt.Sprintf("%s runs %s, which %s can start; %s, so text planted in one run steers later trusted runs. The restoring jobs reach %s.",
-		orDefault(file, logical(w).Name), n.Attrs[graph.AttrAgent], who, graph.AgentMemoryNote(n), terminalPhrase(t))
+		name(orDefault(file, logical(w).Name)), name(n.Attrs[graph.AttrAgent]), who, phrase(graph.AgentMemoryNote(n)), terminalPhrase(t))
 	fixes := graph.AgentMemoryFixes(n)
 	if len(fixes) > 0 {
-		msg += " " + fixes[0]
+		msg += " " + phrase(fixes[0])
 	}
 	loc := Location{LogicalLocations: []LogicalLocation{logical(w)}}
 	if file != "" {
-		loc.PhysicalLocation = &PhysicalLocation{ArtifactLocation: ArtifactLocation{URI: file}}
+		loc.PhysicalLocation = &PhysicalLocation{ArtifactLocation: ArtifactLocation{URI: artifactURI(file)}}
 		if l, _ := strconv.Atoi(n.Attrs[graph.AttrAgentMemoryLine]); l > 0 {
 			loc.PhysicalLocation.Region = &Region{StartLine: l}
 		}
@@ -1081,7 +1147,7 @@ func (en *engine) memoryResult(w string) (Result, bool) {
 	}
 	return Result{
 		RuleID: RuleAgentMemory, RuleIndex: ruleIndex(RuleAgentMemory), Level: level(sev, possible),
-		Message:             Message{Text: msg},
+		Message:             message(msg),
 		Locations:           []Location{loc},
 		PartialFingerprints: fingerprints(RuleAgentMemory, repo, file),
 		Properties: Properties{
@@ -1142,14 +1208,14 @@ func (en *engine) botMergeResult(repoID string) (Result, bool) {
 	if possible {
 		who = en.whoPhrase(poss, 3) + " (possible)"
 	}
-	msg := fmt.Sprintf("%s: %s. %s can use it and reach %s.", orDefault(file, repo), graph.BotMergeNote(n), who, terminalPhrase(t))
+	msg := fmt.Sprintf("%s: %s. %s can use it and reach %s.", name(orDefault(file, repo)), phrase(graph.BotMergeNote(n)), who, terminalPhrase(t))
 	fixes := graph.BotMergeFixes(n)
 	if len(fixes) > 0 {
-		msg += " " + fixes[0]
+		msg += " " + phrase(fixes[0])
 	}
 	loc := Location{LogicalLocations: []LogicalLocation{logical(repoID)}}
 	if file != "" {
-		loc.PhysicalLocation = &PhysicalLocation{ArtifactLocation: ArtifactLocation{URI: file}}
+		loc.PhysicalLocation = &PhysicalLocation{ArtifactLocation: ArtifactLocation{URI: artifactURI(file)}}
 		if l, _ := strconv.Atoi(at.Attrs[graph.AttrLine]); l > 0 {
 			loc.PhysicalLocation.Region = &Region{StartLine: l}
 		}
@@ -1162,7 +1228,7 @@ func (en *engine) botMergeResult(repoID string) (Result, bool) {
 	plan := fixplan.Build(en.ix, f)
 	return Result{
 		RuleID: RuleBotSelfMerge, RuleIndex: ruleIndex(RuleBotSelfMerge), Level: level(sev, possible),
-		Message:             Message{Text: msg},
+		Message:             message(msg),
 		Locations:           []Location{loc},
 		PartialFingerprints: fingerprints(RuleBotSelfMerge, repo, file),
 		Properties: Properties{
@@ -1254,7 +1320,7 @@ func (en *engine) lowerResult(f graph.LowerDefaultPerm) (Result, bool) {
 		who = en.whoPhrase(p, 3) + " (possible: a hop is not visible to the token)"
 	}
 	msg := fmt.Sprintf("The default repository permission of %s is %s. Lowering it to read removes reach to %d repos (%s) for %s.",
-		org, cur, t.Repos, terminalPhrase(t), who)
+		name(org), name(cur), t.Repos, terminalPhrase(t), who)
 	edge := f.Org + " " + graph.AttrDefaultPerm + "=" + cur
 	if len(edges) > 0 {
 		edge = edges[0]
@@ -1264,7 +1330,7 @@ func (en *engine) lowerResult(f graph.LowerDefaultPerm) (Result, bool) {
 	}
 	return Result{
 		RuleID: RuleDefaultPerm, RuleIndex: ruleIndex(RuleDefaultPerm), Level: level(sev, possible),
-		Message:             Message{Text: msg},
+		Message:             message(msg),
 		Locations:           []Location{{LogicalLocations: []LogicalLocation{{Name: org, FullyQualifiedName: f.Org, Kind: "organization"}}}},
 		PartialFingerprints: fingerprints(RuleDefaultPerm, f.Org),
 		Properties: Properties{
@@ -1298,10 +1364,18 @@ func Split(l *Log) map[string]*Log {
 	return out
 }
 
-// Write writes the log as indented JSON.
+// Write writes the log as indented JSON. Unsafe runes left in values the
+// messages do not carry (logical location names, properties) are written as
+// \uXXXX escapes (sanitize.JSON), so the file holds no raw bidi or invisible
+// character and decodes to the same values.
 func Write(w io.Writer, l *Log) error {
-	enc := json.NewEncoder(w)
+	var buf bytes.Buffer
+	enc := json.NewEncoder(&buf)
 	enc.SetIndent("", "  ")
 	enc.SetEscapeHTML(false)
-	return enc.Encode(l)
+	if err := enc.Encode(l); err != nil {
+		return err
+	}
+	_, err := w.Write(sanitize.JSON(buf.Bytes()))
+	return err
 }
