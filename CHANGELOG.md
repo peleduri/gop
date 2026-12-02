@@ -7,6 +7,17 @@ flags may change in minor releases.
 
 ## [Unreleased]
 ### Added
+- The agent memory (cache poisoning, GOP006) check models the dependency
+  caches of `actions/setup-go` (on by default since v4), `setup-node`,
+  `setup-python` and `setup-java` (`cache:`) as cache restore and save
+  points, with the key and paths each action uses and the same scopes,
+  `cache-mode` and evidence as `actions/cache`. `cache: false` turns them
+  off. An outsider-started agent job that caches through one and a
+  privileged job that restores the same setup's cache are reported.
+  Setup actions that may cache but are not modelled (`setup-node` v5
+  automatic caching, `setup-dotnet`, `setup-ruby`, `setup-gradle`, ...) add
+  an `agent_memory_setup_cache` coverage entry instead of reading as no
+  cache.
 - A scheduled recipe for large enterprises (docs/large-enterprises.md): the
   Action takes `cache-dir` (restored and saved with `actions/cache`, keyed by
   enterprise and ISO week, `--resume` always on), `incremental`,

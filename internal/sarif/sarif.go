@@ -393,16 +393,16 @@ func Rules() []Rule {
 			Name:             "agent-memory-poisoning-across-runs",
 			ShortDescription: Message{Text: "An AI agent that people without push access can start saves a cache that a privileged job restores on a later run"},
 			FullDescription: Message{Text: "The agent job runs on a trigger outsiders can cause and resolves to the default branch, opts into cache writes (cache-mode: write or write-only), " +
-				"and saves an actions/cache entry. A job holding secrets or a write token restores the same key and paths on a later run. Whatever the agent was steered " +
+				"and saves a cache entry (actions/cache, or the dependency cache of actions/setup-go, setup-node, setup-python or setup-java). A job holding secrets or a write token restores the same key and paths on a later run. Whatever the agent was steered " +
 				"into writing there (notes, instructions, skills, tools) is loaded by the trusted run: a prompt injection persists across runs and trust levels."},
 			Help: Help{
-				Text: "Drop cache-mode: write from the agent job so GitHub's read-only cache default applies, or restore only (actions/cache/restore). Give privileged jobs their own key prefix " +
+				Text: "Drop cache-mode: write from the agent job so GitHub's read-only cache default applies, or restore only (actions/cache/restore, cache: false on setup actions). Give privileged jobs their own key prefix " +
 					"and drop restore-keys that match the agent's key. Rebuild agent memory from reviewed files on each run instead of caching it. See docs/agents-in-ci.md.",
 				Markdown: "## Fix: stop untrusted runs from planting state for trusted ones\n\n" +
 					"An agent outsiders can start saves a cache entry in the default branch's scope, and a job with secrets or a write token restores it later. " +
 					"Text planted in one run (agent notes, rules, skills) steers the next.\n\n" +
 					"- Remove `cache-mode: write` / `write-only` from the agent job: `pull_request_target`, `issue_comment` and `workflow_run` then get read-only cache access.\n" +
-					"- Or use `actions/cache/restore` only in that job.\n" +
+					"- Or use `actions/cache/restore` only in that job, and set `cache: false` on its `setup-go`, `setup-node`, `setup-python` and `setup-java` steps.\n" +
 					"- Give privileged jobs their own key prefix and drop `restore-keys` that match the agent's key.\n" +
 					"- Rebuild agent memory on each run from reviewed files on the default branch (`CLAUDE.md`, `AGENTS.md`).\n\n" +
 					"`properties.memory_readers` lists the restoring workflows. See docs/agents-in-ci.md. gop never makes this change: make it with your own access.",

@@ -97,10 +97,12 @@ type WorkflowFacts struct {
 	Name     string
 	JobNames map[string]string
 
-	// Caches are the actions/cache steps of its jobs; CacheMode and
-	// JobCacheModes the workflow's and each job's cache-mode, as written
-	// (agentmemory.go).
+	// Caches are the actions/cache steps of its jobs and the dependency
+	// caches of setup actions gop models; CacheGaps the setup actions whose
+	// cache it does not model; CacheMode and JobCacheModes the workflow's
+	// and each job's cache-mode, as written (agentmemory.go, setupcache.go).
 	Caches        []CacheStep
+	CacheGaps     []CacheGap
 	CacheMode     string
 	JobCacheModes map[string]string
 

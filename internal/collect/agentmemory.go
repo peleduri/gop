@@ -14,8 +14,9 @@ import (
 
 // Agent memory poisoning across runs (docs/agents-in-ci.md "Agent memory
 // across runs"). An AI agent job that people without push access can start
-// saves an actions/cache entry, and a job that holds secrets or a write
-// token restores it on a later run: text planted in the untrusted run (agent
+// saves a cache entry (actions/cache, or the dependency cache of a setup
+// action: setupcache.go), and a job that holds secrets or a write token
+// restores it on a later run: text planted in the untrusted run (agent
 // notes, instructions, tools) steers the trusted one.
 //
 // The rules gop applies come from GitHub's cache documentation
@@ -50,9 +51,11 @@ var cacheWriteTriggers = map[string]bool{
 	"discussion_comment":  true,
 }
 
-// CacheStep is one actions/cache, actions/cache/save or actions/cache/restore step.
+// CacheStep is one actions/cache, actions/cache/save or actions/cache/restore
+// step, or the dependency cache of a setup action (setupCache).
 type CacheStep struct {
 	Job         string
+	Via         string   // the setup action whose cache this is (actions/setup-go, ...); "" for actions/cache
 	Save        bool     // the step saves (actions/cache post step, or cache/save)
 	Restore     bool     // the step restores (actions/cache without lookup-only, or cache/restore)
 	Key         string   // with.key as written
@@ -99,10 +102,25 @@ func (f *WorkflowFacts) readCaches(doc *yaml.Node) {
 				continue
 			}
 			u, ok := ParseUses(scalarOf(w, field(step, "uses")))
-			if !ok || !strings.EqualFold(u.Owner+"/"+u.Repo, "actions/cache") {
+			if !ok {
 				continue
 			}
 			with, _ := w.mapping(field(step, "with"), "with")
+			line := 0
+			if k, _ := step.get("uses"); k != nil {
+				line = k.Line
+			}
+			if !strings.EqualFold(u.Owner+"/"+u.Repo, "actions/cache") {
+				c, gap := setupCache(w, u, with)
+				switch {
+				case c != nil:
+					c.Job, c.Line = id, line
+					f.Caches = append(f.Caches, *c)
+				case gap != "":
+					f.CacheGaps = append(f.CacheGaps, CacheGap{Job: id, Action: gap, Line: line})
+				}
+				continue
+			}
 			c := CacheStep{Job: id, Key: strings.TrimSpace(scalarOf(w, field(with, "key"))),
 				RestoreKeys: lines(scalarOf(w, field(with, "restore-keys"))), Paths: lines(scalarOf(w, field(with, "path")))}
 			lookupOnly := strings.EqualFold(strings.TrimSpace(scalarOf(w, field(with, "lookup-only"))), "true")
@@ -116,9 +134,7 @@ func (f *WorkflowFacts) readCaches(doc *yaml.Node) {
 			default:
 				continue
 			}
-			if k, _ := step.get("uses"); k != nil {
-				c.Line = k.Line
-			}
+			c.Line = line
 			if c.Key == "" || len(c.Paths) == 0 {
 				continue
 			}
@@ -279,35 +295,11 @@ func privilegedJobs(f *WorkflowFacts) map[string]bool {
 func memoryPoisons(wfs []memoryWF, ghes bool) []memoryPoison {
 	var out []memoryPoison
 	for _, w := range wfs {
-		var trig []string
-		for _, t := range w.F.Triggers {
-			if cacheWriteTriggers[t] {
-				trig = append(trig, t)
-			}
-		}
-		if len(trig) == 0 {
-			continue
-		}
-		for _, aj := range w.F.Agents {
-			if aj.Exposure != graph.ExposureOutsiders {
-				continue
-			}
-			ev, why := graph.Live, ""
-			switch w.F.cacheModeOf(aj.Job) {
-			case "write", "write-only":
-			case "":
-				if !ghes {
-					continue // read-only on github.com
-				}
-				ev, why = graph.NotVisible, "GitHub Enterprise Server may not apply the read-only cache default to "+strings.Join(trig, ", ")
-			default:
-				continue // read or none: no save
-			}
-			if aj.Gate == graph.GateUnknown || agentConfidence(aj.Sources) == graph.AgentHeuristic {
-				ev, why = graph.NotVisible, "the agent's actor check is unknown"
-			}
+		trig, writers := memoryWriters(w.F, ghes)
+		for _, aj := range writers {
+			ev, why := aj.ev, aj.why
 			for _, s := range w.F.Caches {
-				if s.Job != aj.Job || !s.Save {
+				if s.Job != aj.job || !s.Save {
 					continue
 				}
 				for _, r := range wfs {
@@ -324,7 +316,7 @@ func memoryPoisons(wfs []memoryWF, ghes bool) []memoryPoison {
 						if ev == graph.NotVisible {
 							e = graph.NotVisible
 						}
-						out = append(out, memoryPoison{Writer: w.ID, WriterJob: aj.Job, Triggers: trig, Reader: r.ID, ReaderJob: rs.Job,
+						out = append(out, memoryPoison{Writer: w.ID, WriterJob: aj.job, Triggers: trig, Reader: r.ID, ReaderJob: rs.Job,
 							Paths: s.Paths, Key: s.Key, Line: s.Line, How: how, Ev: e, Why: why})
 					}
 				}
@@ -334,6 +326,72 @@ func memoryPoisons(wfs []memoryWF, ghes bool) []memoryPoison {
 	return out
 }
 
+// memoryWriter is an agent job that can save to the default branch's
+// cache scope, with the evidence of that save.
+type memoryWriter struct {
+	job string
+	ev  graph.Evidence
+	why string // why the evidence is not_visible
+}
+
+// memoryWriters returns a workflow's triggers that write the default
+// branch's cache scope and its agent jobs outsiders can start that may
+// save there: cache-mode write or write-only, or none written on GitHub
+// Enterprise Server (possible).
+func memoryWriters(f *WorkflowFacts, ghes bool) ([]string, []memoryWriter) {
+	var trig []string
+	for _, t := range f.Triggers {
+		if cacheWriteTriggers[t] {
+			trig = append(trig, t)
+		}
+	}
+	if len(trig) == 0 {
+		return nil, nil
+	}
+	var out []memoryWriter
+	for _, aj := range f.Agents {
+		if aj.Exposure != graph.ExposureOutsiders {
+			continue
+		}
+		ev, why := graph.Live, ""
+		switch f.cacheModeOf(aj.Job) {
+		case "write", "write-only":
+		case "":
+			if !ghes {
+				continue // read-only on github.com
+			}
+			ev, why = graph.NotVisible, "GitHub Enterprise Server may not apply the read-only cache default to "+strings.Join(trig, ", ")
+		default:
+			continue // read or none: no save
+		}
+		if aj.Gate == graph.GateUnknown || agentConfidence(aj.Sources) == graph.AgentHeuristic {
+			ev, why = graph.NotVisible, "the agent's actor check is unknown"
+		}
+		out = append(out, memoryWriter{job: aj.Job, ev: ev, why: why})
+	}
+	return trig, out
+}
+
+// memoryGaps are the setup actions whose cache gop does not model in the
+// agent jobs that may save to the default branch's cache scope, sorted.
+func memoryGaps(f *WorkflowFacts, ghes bool) []string {
+	if len(f.CacheGaps) == 0 {
+		return nil
+	}
+	_, writers := memoryWriters(f, ghes)
+	jobs := map[string]bool{}
+	for _, w := range writers {
+		jobs[w.job] = true
+	}
+	set := map[string]bool{}
+	for _, g := range f.CacheGaps {
+		if jobs[g.Job] {
+			set[g.Action] = true
+		}
+	}
+	return sortedSet(set)
+}
+
 // evRank orders evidence for the agent memory attrs: the strongest wins.
 var memEvRank = map[graph.Evidence]int{graph.NotVisible: 0, graph.Inferred: 1, graph.Live: 2}
 
@@ -341,7 +399,7 @@ var matchRank = map[string]int{MatchExpression: 0, MatchPrefix: 1, MatchExact: 2
 
 // recordMemoryFacts keeps a workflow's facts for the agent memory join.
 func (k *collector) recordMemoryFacts(wid string, f *WorkflowFacts) {
-	if len(f.Caches) == 0 {
+	if len(f.Caches) == 0 && len(f.CacheGaps) == 0 {
 		return
 	}
 	if k.memFacts == nil {
@@ -369,6 +427,13 @@ func (k *collector) addAgentMemory() {
 	for _, repo := range repos {
 		wfs := byRepo[repo]
 		sort.Slice(wfs, func(i, j int) bool { return wfs[i].ID < wfs[j].ID })
+		for _, w := range wfs {
+			if gaps := memoryGaps(w.F, k.ghes); len(gaps) > 0 {
+				k.cover(w.ID, "agent_memory_setup_cache", "the cache of "+strings.Join(gaps, ", ")+
+					" in an agent job outsiders can start is not modelled: a save there that a privileged job restores is not checked",
+					"check what that cache holds and which jobs restore it in "+path.Base(k.nodes[w.ID].Attrs["path"]))
+			}
+		}
 		type acc struct {
 			readers, paths, dirs, trig map[string]bool
 			ev                         graph.Evidence

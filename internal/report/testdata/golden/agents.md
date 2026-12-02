@@ -100,7 +100,7 @@ Model providers (inferred from the workflow text): anthropic 2, google 1, openai
   3. Pin the agent action to a full commit SHA: a tag can be moved to code that runs with this job's token and secrets.
   4. Drop dangerously\_skip\_permissions: keep the agent's own approval prompts and sandbox.
   5. Scope the allowed tools to what the job needs, for example --allowedTools "Bash(gh pr comment:\*)".
-  6. Do not let the agent job save caches: drop cache-mode: write (or write-only) so issue\_comment keeps GitHub's read-only default, or replace actions/cache with actions/cache/restore in that job.
+  6. Do not let the agent job save caches: drop cache-mode: write (or write-only) so issue\_comment keeps GitHub's read-only default, or in that job replace actions/cache with actions/cache/restore and set cache: false on actions/setup-go, setup-node, setup-python and setup-java.
   7. Never restore the agent's cache in a job that holds secrets or a write token: give the privileged job its own key prefix and drop restore-keys that match the agent's key.
   8. Keep agent memory out of caches: rebuild it on each run from reviewed files on the default branch (CLAUDE.md, AGENTS.md), so changes to it go through code review.
 
