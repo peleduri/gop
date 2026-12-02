@@ -84,6 +84,8 @@ https://github.com/peleduri/gop/blob/main/docs/mcp-clients.md
 
 - who_can_reach: principals that can make code run in a target, with one
   shortest path each
+- who_can_read: who can read a repo's code (people, teams, org members and
+  GitHub Apps, each App classified in-house, vendor or personally owned)
 - blast_radius: everything one principal can make code run in, with a score
 - paths: the concrete hops from a principal, optionally to one target
 - top_risks: principals ranked by confirmed blast radius

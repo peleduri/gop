@@ -99,6 +99,7 @@ func testHostileStructural(t *testing.T) {
 
 	args := map[string]map[string]any{
 		"who_can_reach":    {"target": repo},
+		"who_can_read":     {"repo": repo},
 		"blast_radius":     {"principal": login},
 		"paths":            {"from": login, "to": repo},
 		"top_risks":        {"n": 5},
@@ -248,6 +249,7 @@ func testHostileSemantic(t *testing.T) {
 
 	args := map[string]map[string]any{
 		"who_can_reach":    {"target": look},
+		"who_can_read":     {"repo": mimic},
 		"blast_radius":     {"principal": login},
 		"paths":            {"from": login, "to": look},
 		"top_risks":        {"n": 10},

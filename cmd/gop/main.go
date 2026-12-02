@@ -70,7 +70,7 @@ Usage:
   gop report  --graph graph.json | --demo  --out report.html [--format html|md|json] [--top N] [--rows N]
               [--previous old.json] [--owner-threshold N]
   gop paths   --graph graph.json --from <principal> [--to <node>]
-  gop who     --graph graph.json --target <node>
+  gop who     --graph graph.json --target <node> [--read [--apps]]
   gop validate --graph graph.json [--format text|json] [--stats]
   gop redact  --graph graph.json --out shareable.json [--salt-file key] [--keep-attr k1,k2]
               [--map-out mapping.json]
@@ -860,15 +860,32 @@ func (a *app) cmdWho(args []string) error {
 	fs := a.flags("who")
 	gp := graphFlag(fs)
 	target := fs.String("target", "", "target node ID, e.g. repo:acme-app/web")
+	read := fs.Bool("read", false, "list who can read the target repo's code (people, teams, org members and GitHub Apps) instead of who can make code run in it")
+	apps := fs.Bool("apps", false, "with --read: list only the GitHub Apps")
 	if err := parse(fs, args); err != nil {
 		return err
 	}
 	if err := required("who", "graph", *gp, "target", *target); err != nil {
 		return err
 	}
+	if *apps && !*read {
+		return usagef("who: --apps needs --read")
+	}
 	g, err := a.loadGraph("who", *gp, false)
 	if err != nil {
 		return err
+	}
+	if *read {
+		in := mcpserver.WhoCanReadInput{Repo: *target}
+		if *apps {
+			in.Kind = graph.ReaderApp
+		}
+		out, err := mcpserver.NewEngine(g).WhoCanRead(in)
+		if err != nil {
+			return err
+		}
+		mcpserver.WriteReaders(a.stdout, out)
+		return nil
 	}
 	out, err := mcpserver.NewEngine(g).WhoCanReach(mcpserver.WhoCanReachInput{Target: *target})
 	if err != nil {

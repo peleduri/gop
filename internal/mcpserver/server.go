@@ -62,6 +62,7 @@ func newServer(e *Engine, d *differ, version string, opts ServerOptions, gate *l
 			"repo, workflow, action, secret scope, OIDC trust, runner pool or cloud role (cloud:...), with one shortest path each. "+
 			"Every hop shows its evidence (live, inferred, audit, supplied, not_visible) and API source."+detailNote,
 		withDetail(e.WhoCanReach, briefWho), func(o WhoCanReachOutput) string { return o.Summary })
+	addTool(s, "who_can_read", whoCanReadDescription, e.WhoCanRead, func(o WhoCanReadOutput) string { return o.Summary })
 	addTool(s, "blast_radius",
 		"Score everything one principal can make code run in: repos, orgs, workflows, secrets, OIDC trusts, "+
 			"self-hosted runners and cloud roles from supplied trust files, with confirmed and possible counts kept separate."+detailNote,

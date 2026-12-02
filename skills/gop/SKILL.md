@@ -80,7 +80,9 @@ For each risk worth reporting:
 
 For the other side of the question (who reaches one target), use
 `who_can_reach(target=<node>)`; for one principal's full reach, use
-`blast_radius(principal=<node>)`.
+`blast_radius(principal=<node>)`. For which GitHub Apps (in-house, vendor or
+personally owned) can read a repo's code, use
+`who_can_read(repo=<repo>, kind=app)`.
 
 ## 5. Report
 

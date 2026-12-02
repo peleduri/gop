@@ -182,6 +182,10 @@ type data struct {
 	Paths    []principalPaths
 	Orgs     []orgRow
 	OrgWhy   []orgWhy // why each unknown org setting is unknown
+	// AppReach is the "App reach" section: per org, the GitHub Apps that can
+	// read or write all code by owner class; AppReachLine its lede.
+	AppReach     []appReachRow
+	AppReachLine string
 	// RepoHardening is the per-org repo hardening rollup; HardenRepos the
 	// repos on the top paths with their protection state; HardenFixes the
 	// advisory hardening suggestions. Context only: no score depends on them.
@@ -547,6 +551,9 @@ func build(g *graph.Graph, opts Options) data {
 		d.Ownership = ownershipView(o)
 	}
 	d.Orgs, d.OrgWhy = orgSettings(g)
+	if d.AppReach = appReachRows(ix); len(d.AppReach) > 0 {
+		d.AppReachLine = appReachLine(d.AppReach)
+	}
 	d.Stats = statWidgets(g, ix, d.BotMerge)
 	addHardening(&d, ix, opts.Top, opts.Rows)
 	if n := d.AgentsMore - d.AgentNameOnly; n > 0 {

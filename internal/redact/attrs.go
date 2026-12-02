@@ -69,6 +69,7 @@ func init() {
 		graph.AttrCodeowners, graph.AttrCodeownersValid, graph.AttrCodeownersWorkflows,
 		graph.AttrPolicyFiles, graph.AttrPolicyFilesUnowned,
 		graph.AttrAppInstallations, graph.AttrAppID, graph.AttrAppSlug, graph.AttrAppOrgs, graph.AttrAppWrite, graph.AttrAppRepos, graph.AttrAppAI, graph.AttrAppWorkflows,
+		graph.AttrAppOwner, graph.AttrAppOwnerType, graph.AttrAppOwnerClass, graph.AttrAppSuspended,
 		graph.AttrSecretScanning, graph.AttrSecretPushProtection, graph.AttrSecretValidity,
 		// documented in the JSON Schema
 		"token_write", "token_scopes", "risky_triggers", "trigger", "exec", "author_association",
@@ -477,6 +478,18 @@ func init() {
 	policies[graph.AttrAppRepos] = enum("all", "selected")
 	policies[graph.AttrAppAI] = enum("name")
 	policies[graph.AttrAppWorkflows] = enum("write")
+	policies[graph.AttrAppOwner] = func(r *redactor, c attrCtx, v string) (string, bool, bool) {
+		if v == "unknown" {
+			return v, true, true
+		}
+		if c.node != nil && c.node.Attrs[graph.AttrAppOwnerType] == "User" {
+			return r.user(v), false, true
+		}
+		return r.owner(v), false, true
+	}
+	policies[graph.AttrAppOwnerType] = enum("Organization", "User", "Enterprise", "unknown")
+	policies[graph.AttrAppOwnerClass] = enum(graph.AppOwnerInHouse, graph.AppOwnerVendor, graph.AppOwnerPersonal, graph.AppOwnerUnknown)
+	policies[graph.AttrAppSuspended] = list(func(r *redactor, s string) string { return r.owner(s) })
 	policies[graph.AttrActionsCanApprove] = boolish
 	policies[graph.AttrReviewBypassAppMatch] = enum(graph.AppMatched, graph.AppUnmatched, graph.AppUnknown)
 	policies[graph.AttrReviewBypassRecount] = enum(graph.StaleSuspected)

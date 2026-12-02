@@ -418,7 +418,7 @@ footer{background:none}}
 <div class="rg"><a class="rg-t" href="#ai-agents">Agent paths</a><ul><li><a href="#ai-agents">AI agents in CI</a></li><li><a href="#agent-paths">Step through a path</a></li></ul></div>
 <div class="rg"><a class="rg-t" href="#ai-self-merge">Non-human actors</a><ul><li><a href="#ai-self-merge">AI self-merge</a></li></ul></div>
 <div class="rg"><a class="rg-t" href="#pinned">Supply chain</a><ul><li><a href="#pinned">Pinned, still reachable</a></li><li><a href="#top-paths">Top paths</a></li></ul></div>
-<div class="rg"><a class="rg-t" href="#org-settings">Org settings</a><ul><li><a href="#org-settings">Settings per org</a></li><li><a href="#repo-hardening">Repo hardening</a></li><li><a href="#org-ownership">Org ownership</a></li></ul></div>
+<div class="rg"><a class="rg-t" href="#org-settings">Org settings</a><ul><li><a href="#org-settings">Settings per org</a></li><li><a href="#app-reach">App reach</a></li><li><a href="#repo-hardening">Repo hardening</a></li><li><a href="#org-ownership">Org ownership</a></li></ul></div>
 <div class="rg"><a class="rg-t" href="#coverage">Coverage</a><ul><li><a href="#coverage">Not visible</a></li></ul></div>
 <div class="rg"><a class="rg-t" href="#gop-explore-h">Explore</a></div>
 </div></nav>
@@ -1037,6 +1037,18 @@ footer{background:none}}
 <ul class="card whys"><li id="why-acme-archive"><code>acme-archive</code><ul><li><strong>IP allow list</strong>: not collected in this graph</li></ul></li>
 <li id="why-acme-legacy"><code>acme-legacy</code><ul><li><strong>IP allow list</strong>: not visible: token is not an org owner. Access that fixes it: org owner on acme-legacy (SSO enforced: join through the identity provider first)</li></ul></li>
 </ul>
+</section>
+<section aria-labelledby="app-reach">
+<h2 id="app-reach">App reach</h2>
+<p class="lede">GitHub Apps installed on all repositories with contents access can read every repository of 1 org, including repositories moved in later. 1 org&#39;s installed Apps could not be listed (unknown, not none). Context, not part of the score.</p>
+<div class="card flush scroll"><table class="grid">
+<caption class="vh">GitHub Apps per org that can read or write all code, by owner; an org whose Apps gop could not list reads unknown</caption>
+<thead><tr><th scope="col">Org</th><th scope="col">Apps that can read all code</th><th scope="col">Of them can write</th><th scope="col">Apps on selected repos</th><th scope="col">Suspended</th><th scope="col">Apps reading all code</th></tr></thead>
+<tbody><tr><th scope="row"><code>acme-actions</code></th><td>0</td><td>0</td><td>0</td><td class="n">0</td><td></td></tr>
+<tr><th scope="row"><code>acme-app</code></th><td>1 (1 in-house)</td><td>1 (1 in-house)</td><td>0</td><td class="n">0</td><td>acme-ai-reviewer (in-house, write)</td></tr>
+<tr><th scope="row"><code>acme-legacy</code></th><td class="g-unk" colspan="5"><a class="badge nv" href="#coverage"><span aria-hidden="true">?</span> unknown</a> installed Apps not visible to this token</td></tr>
+<tr><th scope="row"><code>acme-secure</code></th><td>0</td><td>0</td><td>0</td><td class="n">0</td><td></td></tr>
+</tbody></table></div>
 </section>
 <section aria-labelledby="repo-hardening">
 <h2 id="repo-hardening">Repo hardening</h2>

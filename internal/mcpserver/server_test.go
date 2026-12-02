@@ -85,7 +85,7 @@ func TestToolsListed(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := map[string]bool{"who_can_reach": true, "blast_radius": true, "paths": true, "top_risks": true,
+	want := map[string]bool{"who_can_reach": true, "who_can_read": true, "blast_radius": true, "paths": true, "top_risks": true,
 		"what_if": true, "suggest_fixes": true, "explain": true, "coverage": true, "diff": true,
 		"fix_plan": true, "check_answerable": true, "agent_models": true}
 	for _, tl := range res.Tools {
@@ -327,6 +327,7 @@ func TestExplainFileLine(t *testing.T) {
 // demoCalls is one valid call per tool against the demo graph.
 var demoCalls = map[string]map[string]any{
 	"who_can_reach":    {"target": "repo:acme-app/web"},
+	"who_can_read":     {"repo": "repo:acme-app/web"},
 	"blast_radius":     {"principal": demo.ActionsMembers},
 	"paths":            {"from": demo.ActionsMembers, "to": "oidc:acme-secure/signer"},
 	"top_risks":        {"n": 3},
