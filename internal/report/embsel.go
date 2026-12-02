@@ -106,25 +106,25 @@ func selectPaths(ix *graph.Index, scores []graph.Score, maxPerOrg int) pathSel {
 			for i := range jobs {
 				p := scores[i].Principal
 				sel.porgs[i] = principalOrgs(ix, p)
-				r := ix.Reach(p, graph.Options{})
-				for _, to := range sortedPathKeys(r.Paths) {
+				// Rank every target from the walk alone; only the kept
+				// ones get their path built (below).
+				ix.EachReached(p, func(to string, confirmed bool, hops int, lastFrom string) {
 					tk := targetKind(ix.Kind(to))
 					if tk == "" {
-						continue
+						return
 					}
-					path := r.Paths[to]
 					org := orgName(graph.OrgOf(to))
-					if tk == "cloud" && len(path.Hops) > 0 {
+					if tk == "cloud" {
 						// A cloud role has no org: file it under the org of the workflow that assumes it.
-						org = orgName(graph.OrgOf(path.Hops[len(path.Hops)-1].From))
+						org = orgName(graph.OrgOf(lastFrom))
 					}
 					o := local[w][org]
 					if o == nil {
 						o = &orgTop{}
 						local[w][org] = o
 					}
-					o.add(&pathCand{conf: !path.Unverified, term: int8(termRank(tk)), hops: int16(min(len(path.Hops), math.MaxInt16)), pi: int32(i), to: to, tk: tk, org: org}, maxPerOrg)
-				}
+					o.add(&pathCand{conf: confirmed, term: int8(termRank(tk)), hops: int16(min(hops, math.MaxInt16)), pi: int32(i), to: to, tk: tk, org: org}, maxPerOrg)
+				})
 			}
 			done <- w
 		}(w)
