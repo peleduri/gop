@@ -56,10 +56,14 @@ jobs:
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.12"
-      - name: Install the eval
-        run: |
-          go build -o "${RUNNER_TEMP}/gop" ./cmd/gop
-          python -m pip install --disable-pip-version-check -r evals/requirements.txt
+      - name: Build gop
+        run: go build -o "${RUNNER_TEMP}/gop" ./cmd/gop
+      # Every package, transitive ones included, is pinned with its hashes in
+      # evals/requirements.txt (compiled from requirements.in), and pip refuses
+      # anything else. No secret is in this step's environment; the model key is
+      # set only on the steps that call the model.
+      - name: Install the eval (hash-locked)
+        run: python -m pip install --disable-pip-version-check --require-hashes -r evals/requirements.txt
       - name: Deterministic checks (no model)
         env:
           GOP_BIN: ${{ runner.temp }}/gop

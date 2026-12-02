@@ -71,9 +71,23 @@ its threshold.
 
 You need Go (to build gop) and Python 3.11 or newer.
 
+`evals/requirements.txt` (live run) and `evals/requirements-dry.txt` (dry run
+and unit tests) are lock files: every package, transitive ones included, is
+pinned with its hashes, and CI installs them with `--require-hashes`. Edit the
+top-level pins in `requirements.in` or `requirements-dry.in`, then regenerate
+the lock files with pip-tools under Python 3.12 on Linux (the CI platform):
+
+```sh
+cd evals
+pip-compile --generate-hashes --allow-unsafe --strip-extras --no-emit-index-url requirements-dry.in
+pip-compile --generate-hashes --allow-unsafe --strip-extras --no-emit-index-url requirements.in
+```
+
+Dependabot updates the `.in` pins and regenerates the lock files.
+
 ```sh
 python -m venv .venv && . .venv/bin/activate
-pip install -r evals/requirements.txt
+pip install --require-hashes -r evals/requirements.txt
 
 # Deterministic only, no model and no API key.
 python -m evals.run --dry

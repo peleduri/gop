@@ -411,6 +411,12 @@ flags may change in minor releases.
   reaches an AI step on <triggers>)", in fix-plan, the report and MCP.
 
 ### Fixed
+- The eval's Python dependencies are hash-locked (#273).
+  `evals/requirements.txt` and `evals/requirements-dry.txt` are now
+  pip-compile lock files that pin every package, transitive ones included,
+  with its hashes; the top-level pins moved to `requirements.in` and
+  `requirements-dry.in`. `evals.yml` and the `evals-dry` CI job install with
+  `--require-hashes`, and the install step in `evals.yml` carries no secret.
 - `gop serve` now answers requests that arrive just before its input closes.
   A client that wrote its requests and closed stdin at once
   (`echo '...' | gop serve`, scripts, CI) got no replies and exit 0, because

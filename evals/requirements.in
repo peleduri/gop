@@ -1,0 +1,6 @@
+# A live run: the dry-run packages plus the agent client and DeepEval (docs/evals.md).
+# Top-level pins only. requirements.txt is the hash-locked file compiled from
+# this one; regenerate it with the command in its header.
+-r requirements-dry.in
+deepeval==4.3.4
+openai==3.57.0
