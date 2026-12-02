@@ -107,6 +107,7 @@ type Index struct {
 	kindsOnce sync.Once
 	kinds     *fastKinds // Counts field per interned node, for counting walks (patch.go)
 	walkPool  sync.Pool  // *fastWalk buffers for one-off counting walks (patch.go)
+	pathPool  sync.Pool  // *pathScratch buffers for fastReach (fastreach.go)
 
 	whatIfCache // per fix set what-if results (patch.go)
 

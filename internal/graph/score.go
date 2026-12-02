@@ -160,6 +160,10 @@ func (ix *Index) multiplier(principal string) float64 {
 }
 
 func (ix *Index) score(cg *controlGraph, principal string) Score {
+	if cg == ix.baseCtl() {
+		r, _ := ix.fastReach(principal, false, false)
+		return ix.scoreOf(principal, r)
+	}
 	return ix.scoreOf(principal, ix.reach(cg, principal))
 }
 
@@ -257,6 +261,17 @@ func (ix *Index) scoresAndPairs(cg *controlGraph) (full, pair []Score) {
 	full, pair = make([]Score, len(ps)), make([]Score, len(ps))
 	parallelFor(len(ps), workers(), func(_, i int) {
 		p := ps[i]
+		if cg == ix.baseCtl() {
+			r, enters := ix.fastReach(p, false, false)
+			s := ix.scoreOf(p, r)
+			full[i] = s
+			if enters {
+				r, _ = ix.fastReach(p, true, false)
+				s = ix.scoreOf(p, r)
+			}
+			pair[i] = s
+			return
+		}
 		r := ix.reach(cg, p)
 		s := ix.scoreOf(p, r)
 		full[i] = s

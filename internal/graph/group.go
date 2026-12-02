@@ -332,7 +332,7 @@ func (ix *Index) groupCauses(ranked []Score, rows []RiskGroup) []RiskGroup {
 		if g.Confirmed.Repos == 0 || !ix.mayHaveCause(g.Principal) {
 			return
 		}
-		r := ix.reach(ix.baseCtl(), g.Principal)
+		r, _ := ix.fastReach(g.Principal, false, true)
 		if k := ix.Kind(r.From); k == KindOrgMembers || k == KindExternal {
 			return // GroupKey "": never grouped
 		}

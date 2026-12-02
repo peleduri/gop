@@ -431,32 +431,53 @@ func (ix *Index) buildControlRec(fixes []Fix, maxAuditAge time.Duration, rec fun
 	for _, f := range fixes {
 		f.apply(&fs)
 	}
-	type key struct {
-		from, to string
-		ci       bool
+	// Collect every derived edge in one slice, sort it by (source, target,
+	// control before CI) keeping derivation order among parallel edges,
+	// then collapse each run with keepControl: the same edges a map from
+	// key to the best edge so far keeps, with one backing array instead of
+	// a map entry per key and a list per source.
+	n := len(ix.g.Edges)
+	for _, e := range ix.g.Edges {
+		if e.Kind == DefinedIn {
+			n++
+		}
 	}
-	best := map[key]cedge{}
+	all := make([]cedge, 0, n)
 	ix.deriveControl(&fs, maxAuditAge, func(ce cedge, e Edge) {
 		if rec != nil {
 			rec(ce, e)
 		}
-		k := key{ce.hop.From, ce.to, ce.ci}
-		if old, ok := best[k]; ok && keepControl(old, ce) {
-			return
-		}
-		best[k] = ce
+		all = append(all, ce)
 	})
-	cg := &controlGraph{out: map[string][]cedge{}}
-	for k, ce := range best {
-		cg.out[k.from] = append(cg.out[k.from], ce)
-	}
-	for _, es := range cg.out {
-		sort.Slice(es, func(i, j int) bool {
-			if es[i].to != es[j].to {
-				return es[i].to < es[j].to
+	sort.SliceStable(all, func(i, j int) bool {
+		a, b := &all[i], &all[j]
+		if a.hop.From != b.hop.From {
+			return a.hop.From < b.hop.From
+		}
+		if a.to != b.to {
+			return a.to < b.to
+		}
+		return !a.ci && b.ci
+	})
+	kept := all[:0]
+	for _, ce := range all {
+		if k := len(kept) - 1; k >= 0 && kept[k].hop.From == ce.hop.From && kept[k].to == ce.to && kept[k].ci == ce.ci {
+			if !keepControl(kept[k], ce) {
+				kept[k] = ce
 			}
-			return !es[i].ci && es[j].ci
-		})
+			continue
+		}
+		kept = append(kept, ce)
+	}
+	kept = slices.Clip(kept)
+	cg := &controlGraph{out: map[string][]cedge{}}
+	for lo := 0; lo < len(kept); {
+		hi := lo + 1
+		for hi < len(kept) && kept[hi].hop.From == kept[lo].hop.From {
+			hi++
+		}
+		cg.out[kept[lo].hop.From] = kept[lo:hi:hi]
+		lo = hi
 	}
 	return cg
 }
