@@ -118,6 +118,9 @@ type Log struct {
 type Run struct {
 	Tool    Tool     `json:"tool"`
 	Results []Result `json:"results"`
+	// Invocations carries the notification Limit adds when it leaves
+	// results out; absent otherwise.
+	Invocations []Invocation `json:"invocations,omitempty"`
 }
 
 // Tool describes gop.
