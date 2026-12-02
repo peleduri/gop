@@ -287,7 +287,7 @@ func AgentMemoryFixes(n Node) []string {
 	}
 	return []string{
 		"Do not let the agent job save caches: drop cache-mode: write (or write-only) so " + strings.ReplaceAll(n.Attrs[AttrAgentMemoryTriggers], ",", ", ") +
-			" keeps GitHub's read-only default, or replace actions/cache with actions/cache/restore in that job.",
+			" keeps GitHub's read-only default, or in that job replace actions/cache with actions/cache/restore and set cache: false on actions/setup-go, setup-node, setup-python and setup-java.",
 		"Never restore the agent's cache in a job that holds secrets or a write token: give the privileged job its own key prefix and drop restore-keys that match the agent's key.",
 		"Keep agent memory out of caches: rebuild it on each run from reviewed files on the default branch (CLAUDE.md, AGENTS.md), so changes to it go through code review.",
 	}

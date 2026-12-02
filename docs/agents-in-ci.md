@@ -503,7 +503,7 @@ from workflow files alone: the agent's state carried in the Actions cache.
 |-------|------------------------------------------------|-----------------------------|
 | Instruction files in the repo: `CLAUDE.md`, `.claude/rules/`, `AGENTS.md`, `GEMINI.md`, `.github/copilot-instructions.md`, `.github/instructions/`, Cline's `memory-bank/` ([Claude Code](https://code.claude.com/docs/en/memory), [Copilot](https://docs.github.com/en/copilot/how-tos/configure-custom-instructions/add-repository-instructions), [Cline](https://docs.cline.bot/prompting/cline-memory-bank)) | only through a push: a job with `contents: write` (covered by `CAN_PUSH via=token_write` and the agent's write scopes) | yes, every run that checks out that ref |
 | Agent home directories: `~/.claude` (Claude Code auto memory, `~/.claude/projects/<project>/memory/`), `$CODEX_HOME` / `~/.codex` (Codex memories, [docs](https://developers.openai.com/codex/memories)), `~/.gemini` ([Gemini CLI](https://geminicli.com/docs/tools/memory/)) | lost when a GitHub-hosted job ends; survives only through a cache, an artifact or a non-ephemeral self-hosted runner | yes, if restored |
-| `actions/cache` entries | a save in the default branch's scope (below) | yes, by any branch's run whose key and paths match |
+| `actions/cache` entries, and the dependency caches of `actions/setup-go`, `setup-node`, `setup-python` and `setup-java` | a save in the default branch's scope (below) | yes, by any branch's run whose key and paths match |
 | Artifacts | any run can upload | only when a later run downloads them explicitly (`actions/download-artifact` with `run-id`); untrusted artifacts in privileged `workflow_run` jobs are a known risk ([GitHub Security Lab](https://securitylab.github.com/resources/github-actions-preventing-pwn-requests/)) |
 | A memory branch or committed notes | needs `contents: write` | yes, if checked out |
 | Hosted memory: Copilot Memory ([docs](https://docs.github.com/en/copilot/concepts/agents/copilot-memory)), agentrun's per-agent learning repo (`corrections.md`, learned `workflow.json`; [agentrun](https://github.com/Parcha-ai/agentrun)), external stores reached with secrets | Copilot Memory: only users with write access; agentrun: the owner's corrections and replay-checked drafts; external stores: any job holding the secret | yes |
@@ -550,12 +550,13 @@ gop sets `agent_memory_*` attrs on an agent workflow, and `gop sarif` reports
    `pull_request_target`, `issue_comment`, `issues`, `workflow_run`,
    `discussion` or `discussion_comment`, its effective `cache-mode` (the
    job's, else the workflow's) is `write` or `write-only`, and it has an
-   `actions/cache` or `actions/cache/save` step. On GitHub Enterprise Server a
-   job with no `cache-mode` counts as possible (`not_visible`).
+   `actions/cache` or `actions/cache/save` step or a setup action that
+   caches (below). On GitHub Enterprise Server a job with no `cache-mode`
+   counts as possible (`not_visible`).
 2. **Read side:** a job in any workflow of the same repo (the writer itself
    included: a later run started by a maintainer) restores with
-   `actions/cache` or `actions/cache/restore` (not `lookup-only`, not
-   `cache-mode: none` or `write-only`) and holds secrets, a `contents: write`
+   `actions/cache`, `actions/cache/restore` or a setup action that caches
+   (not `lookup-only`, not `cache-mode: none` or `write-only`) and holds secrets, a `contents: write`
    or `id-token: write` token, or, for an agent job, any write scope.
 3. **Match:** the same `path` list, and a key match by the rules above.
    Static keys give `live` evidence; when an expression decides it (the same
@@ -564,18 +565,42 @@ gop sets `agent_memory_*` attrs on an agent workflow, and `gop sarif` reports
    `expression`. A saved key built from `github.run_id`, `run_number` or
    `run_attempt` never matches exactly, only by prefix.
 
+Setup actions restore a dependency cache in their main step and save it in
+their post step through the same cache service, so the same scopes and
+`cache-mode` apply. gop models each as a step that restores and saves, with
+a key built like the action's and the paths it caches:
+
+| Action | Caches when | Key | Paths |
+|--------|-------------|-----|-------|
+| `actions/setup-go` | by default since v4 (`cache: false` turns it off; v1 to v3 only with `cache: true`) | `setup-go-<os>-<arch>-go-<go-version>-<hash of cache-dependency-path, default go.sum>` | `go env GOMODCACHE`, `go env GOCACHE` |
+| `actions/setup-node` | `cache: npm`, `yarn` or `pnpm` | `node-cache-<os>-<arch>-<manager>-<hash of the lock file>` | the manager's cache directory |
+| `actions/setup-python` | `cache: pip`, `pipenv` or `poetry` | `setup-python-<os>-<arch>-python-<python-version>-<manager>-<hash of the requirements or lock files>` | the manager's cache or virtualenv directories |
+| `actions/setup-java` | `cache: maven`, `gradle` or `sbt` | `setup-java-<os>-<arch>-<manager>-<hash of the build files>` | `~/.m2/repository`, `~/.gradle/caches` and `wrapper`, `~/.ivy2/cache` ... |
+
+None of them passes `restore-keys`, and the keys hold `hashFiles(...)`, so
+two steps of the same setup (tool, package manager, dependency files and,
+for Go and Python, version) match by expression (`inferred`); steps of
+different setups, and a setup step against an `actions/cache` step, do not.
+A setup action that may cache but that gop does not model (`setup-node` v5
+with no `cache:`, which caches npm when `package.json` names a package
+manager; `actions/setup-dotnet`, `ruby/setup-ruby`, `gradle/actions/setup-gradle`
+or any other `setup-*` action with a cache input) is not read as "no cache":
+in an agent job that may save, it adds an `agent_memory_setup_cache`
+coverage entry on the workflow.
+
 `agent_memory_dirs` names the agent memory stores among the cached paths
 (`.claude`, `.codex`, `AGENTS.md`, `memory-bank`, `.gemini`, `.agentrun`,
 any `memory` segment, ...). A match without one is still reported: a
 poisoned build cache runs in the privileged job too. The report's agent card
 shows a "Memory across runs" line. Fix it by dropping `cache-mode: write`
-from the agent job, restoring only, giving privileged jobs their own key
-prefix, or rebuilding memory from reviewed files on each run.
+from the agent job, restoring only (`actions/cache/restore`, `cache: false`
+on setup actions), giving privileged jobs their own key prefix, or
+rebuilding memory from reviewed files on each run.
 
 Not covered: artifacts, memory branches and external stores (the read side
 is a step gop cannot match to the write), non-ephemeral self-hosted runners,
-caches saved by `setup-*` actions' `cache:` input, and agent steps one level
-down.
+caches of setup actions other than the four above (a coverage entry), and
+agent steps one level down.
 
 ## Limits
 
