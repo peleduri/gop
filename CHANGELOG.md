@@ -470,6 +470,15 @@ flags may change in minor releases.
   cut at the first page.
 - skills/gop/README.md installed the skill for Codex into `~/.codex/skills`;
   Codex loads user skills from `~/.agents/skills`.
+- `--advisories-live` no longer sends enterprise-internal action names to the
+  OSV API. Actions whose owner is an org node of the graph, or that carry
+  `in_enterprise=true` or `in_enterprise=unknown`, are left out of the
+  querybatch, so only public action package names leave the machine. Each
+  such `action_ref` gets an `advisories` coverage entry ("advisory check
+  skipped for enterprise-internal actions: not queried live") instead of
+  reading as clean, and stderr counts them. Offline modes still match them.
+  docs/advisories.md and the "No telemetry" bullet of docs/threat-model.md
+  now name the OSV traffic and what it sends.
 
 ### Changed
 - `gop collect` reads the org Actions workflow settings

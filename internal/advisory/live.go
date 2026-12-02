@@ -26,16 +26,24 @@ const (
 	DefaultAPIURL = "https://api.osv.dev"
 )
 
+// attrInEnterprise is the action_ref attr the collector sets to true, false
+// or unknown: whether the action's owner is an enterprise org.
+const attrInEnterprise = "in_enterprise"
+
 const (
 	maxBatch         = 1000    // queries per querybatch request (the API's limit)
 	maxResponseBytes = 8 << 20 // one API response
 	maxPages         = 100     // querybatch pages per package, a guard against a token loop
 )
 
-// Packages lists the distinct owner/repo[/path] names of the action refs in
-// g, sorted: what Live queries.
+// Packages lists the distinct owner/repo[/path] names of the public action
+// refs in g, sorted: what Live queries. Enterprise-internal refs (see
+// Internal) are left out, so their org and repo names never leave the
+// machine; the OSV GitHub Actions ecosystem lists only public actions anyway.
 func Packages(g *graph.Graph) []string {
+	orgs := enterpriseOrgs(g)
 	set := map[string]bool{}
+	internal := map[string]bool{} // lowercased: GitHub owner and repo names are case-insensitive
 	for _, n := range g.Nodes {
 		if n.Kind != graph.KindActionRef {
 			continue
@@ -44,23 +52,71 @@ func Packages(g *graph.Graph) []string {
 		if !ok {
 			continue
 		}
-		set[r.Owner+"/"+r.Repo] = true
+		names := []string{r.Owner + "/" + r.Repo}
 		if r.Path != "" {
-			set[r.Owner+"/"+r.Repo+"/"+strings.Trim(r.Path, "/")] = true
+			names = append(names, r.Owner+"/"+r.Repo+"/"+strings.Trim(r.Path, "/"))
+		}
+		in := isInternal(n, r, orgs)
+		for _, name := range names {
+			if in {
+				internal[strings.ToLower(name)] = true
+			} else {
+				set[name] = true
+			}
 		}
 	}
 	out := make([]string, 0, len(set))
 	for k := range set {
-		out = append(out, k)
+		if !internal[strings.ToLower(k)] {
+			out = append(out, k)
+		}
 	}
 	sort.Strings(out)
 	return out
 }
 
+// Internal reports whether action_ref n names an action of the enterprise
+// itself: its owner is an org node of g, or the collector marked it
+// in_enterprise=true, or in_enterprise=unknown (the owner may be an
+// enterprise org the token cannot see, so it is treated as internal rather
+// than sent on a guess). Live mode never queries these.
+func Internal(g *graph.Graph, n graph.Node) bool {
+	r, ok := RefOf(n)
+	return ok && isInternal(n, r, enterpriseOrgs(g))
+}
+
+func isInternal(n graph.Node, r Ref, orgs map[string]bool) bool {
+	switch n.Attrs[attrInEnterprise] {
+	case "true", "unknown":
+		return true
+	}
+	return orgs[strings.ToLower(r.Owner)]
+}
+
+// enterpriseOrgs is the lowercased logins of the org nodes of g.
+func enterpriseOrgs(g *graph.Graph) map[string]bool {
+	orgs := map[string]bool{}
+	for _, n := range g.Nodes {
+		if n.Kind != graph.KindOrg {
+			continue
+		}
+		if login := strings.TrimPrefix(n.ID, "org:"); login != "" {
+			orgs[strings.ToLower(login)] = true
+		}
+		if n.Name != "" {
+			orgs[strings.ToLower(n.Name)] = true
+		}
+	}
+	return orgs
+}
+
 // Live queries the OSV API (POST /v1/querybatch by package name, following
 // next_page_token, then GET /v1/vulns/{id} for each advisory it names) and returns the advisories of
-// the given packages. Only package names leave the machine, never refs,
-// workflow names or anything else from the graph.
+// the given packages. Only the package names passed in leave the machine,
+// never refs, workflow names or anything else from the graph: pass
+// Packages(g), which leaves enterprise-internal actions out. The DB it
+// returns is marked LiveQuery, so Annotate records those internal refs as
+// not queried instead of letting them look clean.
 func Live(ctx context.Context, client *http.Client, apiURL string, packages []string, now time.Time) (*DB, error) {
 	if client == nil {
 		client = &http.Client{Timeout: 60 * time.Second}
@@ -86,7 +142,9 @@ func Live(ctx context.Context, client *http.Client, apiURL string, packages []st
 		}
 		recs = append(recs, rec)
 	}
-	return NewDB(apiURL, now.UTC(), recs), nil
+	db := NewDB(apiURL, now.UTC(), recs)
+	db.LiveQuery = true
+	return db, nil
 }
 
 // queryBatch asks POST /v1/querybatch for the advisory IDs of packages, at

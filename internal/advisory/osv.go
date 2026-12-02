@@ -95,7 +95,11 @@ type DB struct {
 	AsOf time.Time
 	// Records counts the advisories loaded (withdrawn ones are dropped).
 	Records int
-	byName  map[string][]*Record
+	// LiveQuery is set when the data came from the OSV API (Live), which is
+	// asked only about public actions: Annotate then records each
+	// enterprise-internal action ref as not queried.
+	LiveQuery bool
+	byName    map[string][]*Record
 }
 
 // NewDB indexes records. Withdrawn records and affected entries of other
