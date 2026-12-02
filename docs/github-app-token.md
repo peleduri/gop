@@ -52,6 +52,18 @@ collaborator's base role. App tokens do not request Organization: Custom
 repository roles, so that label is a coverage entry; reach is not affected,
 because the push decision comes from the repository's collaborator API.
 
+Custom properties (optional, for routing findings to teams): with `gop collect
+--owner-property NAME`, gop reads the repository custom property values of
+every org (`GET /orgs/{org}/properties/values`, about one request per 100
+repositories) to set each repo's owning team. Grant the App **Organization:
+Custom properties, read** (`organization_custom_properties`). gop asks for it
+only with `--owner-property` and only from installations that have it, so an
+App without it still collects; each such org gets one coverage entry
+(`owner_custom_property`), not one per repository, and owners come from
+CODEOWNERS or a mapping file instead. A fine-grained token needs the same
+organization permission; a classic token needs `read:org`. `gop doctor
+--owner-property NAME` checks it per org. See [owners.md](owners.md).
+
 After creating the App, note its **App ID** (numeric, for gop) and its
 **Client ID** (for `actions/create-github-app-token`, below), and generate a
 **private key**.

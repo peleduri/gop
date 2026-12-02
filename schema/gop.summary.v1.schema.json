@@ -93,10 +93,11 @@
           "reach_removed_pct": {"type": "number"},
           "repository": {"description": "Only with names: owner/repo, sanitized.", "type": "string"},
           "workflow": {"description": "Only with names: owner/repo/path of the workflow file, sanitized.", "type": "string"},
-          "org": {"description": "Only with names: the org that owns the fix, sanitized.", "type": "string"}
+          "org": {"description": "Only with names: the org that owns the fix, sanitized.", "type": "string"}, "owner": {"description": "Only with names: the owning team of the finding's repo (graph owner_team), sanitized; absent when the repo has no known owner.", "type": "string"}
         }
       }
     },
+    "owners": {"description": "Only with names: findings per owning team of their repo (graph owner_team), most findings first, at most 100 teams; findings whose repo has no known owner are not listed.", "type": "array", "items": {"type": "object", "required": ["team", "findings"], "additionalProperties": false, "properties": {"team": {"type": "string"}, "findings": {"type": "integer"}}}},
     "truncated": {"description": "True when top was cut to keep the document under 64 KB.", "type": "boolean"}
   },
   "$defs": {

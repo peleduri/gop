@@ -56,6 +56,9 @@ type fakeApp struct {
 	grant map[string]string
 	// forbid answers these paths with 403, as for a permission the App lacks.
 	forbid map[string]bool
+	// installPerms are the permissions GET /app/installations lists per
+	// account login (absent: not listed).
+	installPerms map[string]map[string]string
 
 	// budget, when > 0, makes every installation-token response carry
 	// X-RateLimit headers for that installation's own budget, which starts
@@ -218,7 +221,11 @@ func (a *fakeApp) serveApp(f *fakeGitHub, w http.ResponseWriter, r *http.Request
 		sort.Strings(logins) // stable pages
 		var items []json.RawMessage
 		for _, login := range logins {
-			b, _ := json.Marshal(map[string]any{"id": a.installs[login], "account": map[string]any{"login": login, "type": "Organization"}})
+			item := map[string]any{"id": a.installs[login], "account": map[string]any{"login": login, "type": "Organization"}}
+			if p, ok := a.installPerms[login]; ok {
+				item["permissions"] = p
+			}
+			b, _ := json.Marshal(item)
 			items = append(items, b)
 		}
 		f.paged(w, r, items, listPage)

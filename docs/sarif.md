@@ -125,6 +125,7 @@ Every result carries a `properties` bag:
 | `advisories` | GOP003: the advisory IDs behind the result |
 | `agent` | GOP004: the agent kinds the workflow runs (attr `agent`) |
 | `agent_fixes` | GOP004: the changes that shrink the agent's exposure, most effective first |
+| `owner_team`, `owner_source` | the owning team of `repository` and its source (`supplied`, `custom_property` or `codeowners`); absent when the repo has no known owner ([owners.md](owners.md)) |
 
 ## Fingerprints
 

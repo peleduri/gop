@@ -23,6 +23,7 @@ func (a *app) cmdDoctor(args []string) error {
 	ent := fs.String("enterprise", "", "enterprise slug, e.g. acme")
 	orgs := fs.String("orgs", "", "comma-separated org logins, as for collect --orgs")
 	format := fs.String("format", "text", "text or json")
+	ownerProp := fs.String("owner-property", "", "the collect --owner-property value: check each org's repository custom property values are readable")
 	af := addAppFlags(fs)
 	parallel := addParallelFlag(fs)
 	uf := addURLFlags(fs, "doctor")
@@ -63,6 +64,7 @@ func (a *app) cmdDoctor(args []string) error {
 		GraphQLURL:       ep.graphql,
 		Now:              now,
 		Parallel:         *parallel,
+		OwnerProperty:    *ownerProp,
 	})
 	if err != nil {
 		return errors.New(cr.redact(err.Error()))

@@ -29,6 +29,7 @@ gop does four things in order:
 | [`internal/whatif`](../internal/whatif) | Re-scores the graph with hypothetical fixes: before and after pair totals, the paths that disappear and the top paths that remain. Used by `what_if` and `gop what-if`, so both report the same numbers. |
 | [`internal/oidc`](../internal/oidc) | Parses exported AWS, GCP and Azure OIDC trust files and matches them to workflow tokens (`gop enrich`). Offline only. |
 | [`internal/advisory`](../internal/advisory) | Loads OSV GitHub Actions advisories (a local `all.zip` or directory, or the OSV API with `--advisories-live`) and marks affected action refs (`advisories`, `advisory_severity`, `advisory_fixed`) for `gop collect` and `gop enrich`. Never talks to GitHub. See [advisories.md](advisories.md). |
+| [`internal/ownermap`](../internal/ownermap) | Reads a supplied owner mapping file (`gop enrich --owners`, CSV or YAML `repo glob, team`) and records `owner_supplied`, then resolves `owner_team` with the custom property and CODEOWNERS candidates. Offline. See [owners.md](owners.md). |
 | [`internal/cartography`](../internal/cartography) | Reads the rows of a user-run Cartography query into OIDC trusts and observed role use for `gop enrich`. Offline only. |
 | [`internal/sarif`](../internal/sarif) | Turns fixable edges into SARIF 2.1.0 results (`gop sarif`). |
 | [`internal/diff`](../internal/diff) | Compares two graph snapshots (`gop diff`, the `diff` MCP tool). |

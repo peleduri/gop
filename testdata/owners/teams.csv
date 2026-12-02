@@ -1,0 +1,6 @@
+# Synthetic owner mapping for gop enrich --owners (acme orgs only).
+repo,team
+acme-app/web,acme-app/frontend
+acme-app/b*,payments
+acme-actions/*,platform
+acme-legacy/nothing-*,unused
