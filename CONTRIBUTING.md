@@ -37,7 +37,7 @@ govulncheck ./...
 
 New functionality and bug fixes come with tests in the same pull request: a unit or golden test for new behaviour, and a test that fails without the fix for a bug. Collector changes are tested against the httptest fake GitHub, never the real API. A pull request that adds a feature without tests is not merged.
 
-The agent-behaviour eval in `evals/` (Python, outside the Go module) has a deterministic part that needs no model: `pip install -r evals/requirements-dry.txt`, then `pytest evals` and `python -m evals.run --dry`. CI runs both. See [docs/evals.md](docs/evals.md) for the live run.
+The agent-behaviour eval in `evals/` (Python, outside the Go module) has a deterministic part that needs no model: `pip install --require-hashes -r evals/requirements-dry.txt` (a hash-locked file; see docs/evals.md to change it), then `pytest evals` and `python -m evals.run --dry`. CI runs both. See [docs/evals.md](docs/evals.md) for the live run.
 
 ### Golden files
 
