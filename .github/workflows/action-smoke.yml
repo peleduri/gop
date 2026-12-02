@@ -42,11 +42,81 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      # The Action installs the same pinned cosign when the runner has none;
+      # GitHub-hosted runners never do.
+      - uses: sigstore/cosign-installer@756fe2d284c7292c4e9b62c8a28f1e5629c59532 # v4.1.3
+        with:
+          cosign-release: v3.1.4
       - name: Download and verify gop (the Action's first step)
         env:
           GOP_VERSION: latest
           GH_TOKEN: ${{ github.token }} # only used to resolve and download the public release
-        run: bash action/install-gop.sh
+        run: |
+          set -euo pipefail
+          bash action/install-gop.sh | tee "${RUNNER_TEMP}/install.log"
+          # The signature must be verified, never skipped.
+          grep -q "^gop action: cosign signature on checksums.txt verified$" "${RUNNER_TEMP}/install.log"
+      - name: Fail closed (tampered release, no cosign, opt-out)
+        # Re-runs install-gop.sh on copies of the verified release assets: a
+        # gh function stands in for gh release download, so nothing is
+        # downloaded again.
+        run: |
+          set -uo pipefail
+          # The release assets the first step downloaded and verified.
+          assets="${RUNNER_TEMP}/gop-bin"
+          tag="$(sed -n 's/^gop action: installed \(v[^ ]*\) .*/\1/p' "${RUNNER_TEMP}/install.log")"
+          if [ -z "${tag}" ]; then echo "cannot read the installed tag"; exit 1; fi
+          archive=""
+          for f in "${assets}"/gop_*.tar.gz "${assets}"/gop_*.zip; do
+            if [ -f "${f}" ]; then archive="$(basename "${f}")"; fi
+          done
+          if [ -z "${archive}" ]; then echo "no downloaded archive in ${assets}"; exit 1; fi
+          # gh release download, replaced by a copy of the files in GOP_FAKE_ASSETS.
+          gh() { cp "${GOP_FAKE_ASSETS}/${archive}" "${GOP_FAKE_ASSETS}/checksums.txt" "${GOP_FAKE_ASSETS}/checksums.txt.sigstore.json" .; }
+          export -f gh
+          export archive
+          run() { # case, then env assignments; prints the exit code
+            local name="$1"; shift
+            mkdir -p "${RUNNER_TEMP}/case-${name}"
+            env RUNNER_TEMP="${RUNNER_TEMP}/case-${name}" GITHUB_PATH="${RUNNER_TEMP}/case-${name}/path" \
+              GOP_VERSION="${tag}" "$@" bash action/install-gop.sh > "${RUNNER_TEMP}/case-${name}.log" 2>&1
+            echo $?
+          }
+
+          # 1. One byte of the archive changed and its checksums.txt line
+          # rewritten to match: the checksum check alone passes, the
+          # signature check must not.
+          tampered="${RUNNER_TEMP}/tampered"
+          mkdir -p "${tampered}"
+          cp "${assets}/${archive}" "${assets}/checksums.txt" "${assets}/checksums.txt.sigstore.json" "${tampered}/"
+          printf 'x' | dd of="${tampered}/${archive}" bs=1 seek=100 conv=notrunc 2>/dev/null
+          if command -v sha256sum >/dev/null 2>&1; then sum="$(sha256sum "${tampered}/${archive}" | cut -d' ' -f1)"; else sum="$(shasum -a 256 "${tampered}/${archive}" | cut -d' ' -f1)"; fi
+          grep -v "  ${archive}\$" "${assets}/checksums.txt" > "${tampered}/checksums.txt"
+          echo "${sum}  ${archive}" >> "${tampered}/checksums.txt"
+          rc="$(run tampered GOP_FAKE_ASSETS="${tampered}")"
+          cat "${RUNNER_TEMP}/case-tampered.log"
+          if [ "${rc}" -eq 0 ] || ! grep -q "did not verify" "${RUNNER_TEMP}/case-tampered.log"; then
+            echo "tampered release: want a signature failure, got exit ${rc}"; exit 1
+          fi
+          echo "tampered release: rejected"
+
+          # 2. No cosign on PATH: fails unless the opt-out is set.
+          cosign_dir="$(dirname "$(command -v cosign)")"
+          nocosign="$(printf '%s' "${PATH}" | tr ':' '\n' | grep -vxF "${cosign_dir}" | paste -sd: -)"
+          if PATH="${nocosign}" command -v cosign >/dev/null 2>&1; then echo "cosign still on PATH"; exit 1; fi
+          rc="$(run no-cosign PATH="${nocosign}" GOP_FAKE_ASSETS="${assets}")"
+          cat "${RUNNER_TEMP}/case-no-cosign.log"
+          if [ "${rc}" -eq 0 ] || ! grep -q "cosign not found" "${RUNNER_TEMP}/case-no-cosign.log"; then
+            echo "no cosign: want a failure, got exit ${rc}"; exit 1
+          fi
+          echo "no cosign: failed closed"
+
+          rc="$(run opt-out PATH="${nocosign}" GOP_FAKE_ASSETS="${assets}" GOP_VERIFY_SIGNATURE=false)"
+          cat "${RUNNER_TEMP}/case-opt-out.log"
+          if [ "${rc}" -ne 0 ] || ! grep -q "signature check turned off" "${RUNNER_TEMP}/case-opt-out.log"; then
+            echo "opt-out: want success with the check off, got exit ${rc}"; exit 1
+          fi
+          echo "opt-out: installed with the signature check off"
       - name: gop version (bash)
         run: gop version
       - name: gop version (PowerShell, checks the GITHUB_PATH entry is in Windows form)

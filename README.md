@@ -377,7 +377,7 @@ At the end of every run, complete or partial, `gop collect` prints where its req
 
 ## Running in GitHub Actions: token risk
 
-The Action (`uses: peleduri/gop/action@<sha>`) downloads a release, verifies its checksum (and cosign signature when cosign is installed), runs `gop collect` and `gop report`, and uploads both files as an artifact.
+The Action (`uses: peleduri/gop/action@<sha>`) downloads a release, verifies the keyless cosign signature on its `checksums.txt` against gop's release workflow and the archive's checksum, runs `gop collect` and `gop report`, and uploads both files as an artifact. On a runner without cosign (GitHub-hosted runners have none) it first installs a pinned cosign with `sigstore/cosign-installer`. If the signature cannot be verified the step fails; `verify-signature: "false"` turns the check off for a runner that cannot reach GitHub releases or Sigstore. A Windows ARM64 runner needs cosign on `PATH`: the installer has no Windows ARM64 build.
 
 It runs on Linux, macOS and Windows runners (x64 and ARM64). Every step uses `shell: bash`: GitHub-hosted Windows runners have Git Bash; a self-hosted Windows runner needs Git for Windows (bash, `sha256sum`, `unzip`) and `gh` on `PATH`. Setting up the GitHub App (permissions, installation, where to keep the key, per-org tokens and the coverage you get) is in [docs/github-app-token.md](docs/github-app-token.md).
 
@@ -390,6 +390,7 @@ jobs:
     steps:
       - uses: peleduri/gop/action@<full-commit-sha> # vX.Y.Z
         with:
+          version: vX.Y.Z # the gop release the pinned SHA belongs to
           enterprise: acme
           app-id: ${{ vars.GOP_APP_ID }}
           app-private-key: ${{ secrets.GOP_APP_PRIVATE_KEY }}
@@ -404,6 +405,7 @@ Read this before you set it up:
 - With App tokens, enterprise settings and any org the App is not installed in show as `not_visible` in the report (mode b above). The App private key in secrets is a high-value credential; keep it in a dedicated private repository with restricted workflow edit access.
 - **Artifacts are readable by anyone with read access to the repository.** graph.json and report.html are an attack map. Run the Action only in a **private** repository, and keep `retention-days` at 1 (the default).
 - For full coverage, run gop locally with an enterprise-owner token (mode a) instead.
+- **Set `version` next to the pinned SHA.** Pinning the Action's commit does not pin the gop binary it downloads: `version` defaults to `latest`, so every run would install whatever the newest release is. That binary is the process that receives the App key or token, so pin both to the same release.
 
 ### Large enterprises: a weekly full run, daily incremental runs and a cache
 
@@ -426,6 +428,7 @@ jobs:
     steps:
       - uses: peleduri/gop/action@<full-commit-sha> # vX.Y.Z
         with:
+          version: vX.Y.Z # the gop release the pinned SHA belongs to
           enterprise: acme
           app-id: ${{ vars.GOP_APP_ID }}
           app-private-key: ${{ secrets.GOP_APP_PRIVATE_KEY }}

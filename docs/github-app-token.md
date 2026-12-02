@@ -112,11 +112,19 @@ jobs:
     steps:
       - uses: peleduri/gop/action@<full-commit-sha> # vX.Y.Z
         with:
+          version: vX.Y.Z # the gop release the pinned SHA belongs to
           enterprise: acme
           app-id: ${{ vars.GOP_APP_ID }}
           app-private-key: ${{ secrets.GOP_APP_PRIVATE_KEY }}
           retention-days: 1
 ```
+
+Set `version` to the release the pinned SHA belongs to. Pinning the Action does
+not pin the binary: with the default `latest`, each run installs the newest
+release, and that binary is the process that receives the App private key. The
+Action verifies the release's cosign signature against gop's release workflow
+before it runs the binary and fails if it cannot (see `verify-signature` in
+[`action/action.yml`](../action/action.yml)).
 
 Locally: `gop collect --enterprise acme --out graph.json --app-id 123456
 --app-key-file gop-app.pem`, or set `GOP_APP_ID` and `GOP_APP_PRIVATE_KEY`
@@ -200,6 +208,7 @@ jobs:
           permission-organization-administration: read
       - uses: peleduri/gop/action@<full-commit-sha> # vX.Y.Z
         with:
+          version: vX.Y.Z # the gop release the pinned SHA belongs to
           enterprise: acme
           token: ${{ steps.app-token.outputs.token }}
           retention-days: 1

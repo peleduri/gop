@@ -89,12 +89,16 @@ jobs:
     steps:
       - uses: peleduri/gop/action@<full-commit-sha> # vX.Y.Z
         with:
+          version: vX.Y.Z # the gop release the pinned SHA belongs to
           enterprise: acme
           app-id: ${{ vars.GOP_APP_ID }}
           app-private-key: ${{ secrets.GOP_APP_PRIVATE_KEY }}
           cloud: "true"
           cloud-url: https://cloud.example.com/v1/ingest
 ```
+
+`version` pins the gop binary to the release of the pinned Action SHA; without
+it every run installs the newest release.
 
 ## How to turn it off
 

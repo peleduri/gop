@@ -36,7 +36,7 @@ Anything the token cannot read is recorded as `not_visible` with a `coverage` en
 - Grant read scopes only (`read:enterprise`, `read:org`, `read:audit_log`, `repo` for workflow contents). gop needs no write scope; a token that has one is broader than necessary.
 - Pass the token through the environment (`GITHUB_TOKEN`) from a secret manager, not on the command line, where it lands in shell history and process listings.
 - **Do not store an enterprise-owner PAT in GitHub Actions secrets.** Anyone who can edit a workflow in that repository, or push to an Action it uses, can exfiltrate it. That is precisely the cross-repo code-execution path gop reports.
-- If you run the Action, use a dedicated private repository, restrict who can edit its workflows, pin the Action to a commit SHA, and keep the App private key there only.
+- If you run the Action, use a dedicated private repository, restrict who can edit its workflows, pin the Action to a commit SHA and its `version` input to the matching release (the default `latest` installs whatever the newest release is), keep `verify-signature` on (the default: the Action fails unless the release's cosign signature verifies against gop's release workflow), and keep the App private key there only.
 
 ## GitHub App private key handling
 

@@ -58,3 +58,15 @@ jobs:
           app-private-key: ${{ secrets.GOP_APP_PRIVATE_KEY }}
           cloud: "true"
           cloud-url: https://cloud.example.com/v1/ingest
+  pinned-no-signature-check:
+    # A runner that cannot reach GitHub releases or Sigstore: the checksum is
+    # still verified, the signature is not.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: ./action
+        with:
+          enterprise: acme
+          app-id: ${{ vars.GOP_APP_ID }}
+          app-private-key: ${{ secrets.GOP_APP_PRIVATE_KEY }}
+          version: v0.6.0
+          verify-signature: "false"

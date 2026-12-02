@@ -4,10 +4,19 @@
 # The download step of the gop Action, also run alone by CI's action-smoke job
 # on Linux, macOS and Windows. Downloads the gop release named by GOP_VERSION
 # ("latest" or a tag like v0.3.0) for this runner, verifies the cosign
-# signature on checksums.txt when cosign is installed, verifies the archive's
-# SHA-256, extracts the binary and appends its directory to GITHUB_PATH.
+# signature on checksums.txt, verifies the archive's SHA-256, extracts the
+# binary and appends its directory to GITHUB_PATH.
 #
-# Needs: bash, gh (GH_TOKEN set; only used to read the public release), grep,
+# The signature check is what ties the binary to gop's release workflow: the
+# checksum alone only proves the download matches checksums.txt from the same
+# release, and whoever can replace one release asset can replace both. So it
+# fails closed: without cosign on PATH the step fails, unless
+# GOP_VERIFY_SIGNATURE is "false" (the Action's verify-signature input, for
+# runners that cannot reach Sigstore). The Action installs a pinned cosign
+# first when the runner has none.
+#
+# Needs: bash, cosign (unless GOP_VERIFY_SIGNATURE=false), gh (GH_TOKEN set;
+# only used to read the public release), grep,
 # sha256sum or shasum, and tar (Linux, macOS) or unzip or the Windows tar.exe
 # (bsdtar) for the Windows .zip. On Windows it runs in Git Bash: GitHub-hosted
 # Windows runners have it; self-hosted Windows runners need Git for Windows on
@@ -19,6 +28,11 @@ set -euo pipefail
 : "${RUNNER_ARCH:?RUNNER_ARCH is not set}"
 : "${RUNNER_TEMP:?RUNNER_TEMP is not set}"
 : "${GITHUB_PATH:?GITHUB_PATH is not set}"
+verify="${GOP_VERIFY_SIGNATURE:-true}"
+case "${verify}" in
+  true | false) ;;
+  *) echo "gop action: verify-signature must be \"true\" or \"false\""; exit 1 ;;
+esac
 
 ext=tar.gz
 bin=gop
@@ -50,14 +64,26 @@ cd "${work}"
 
 gh release download "${tag}" --repo peleduri/gop \
   --pattern "${archive}" --pattern checksums.txt --pattern checksums.txt.sigstore.json --clobber
-if command -v cosign >/dev/null 2>&1; then
-  cosign verify-blob checksums.txt \
+if [ "${verify}" = "false" ]; then
+  echo "::warning title=gop action::verify-signature is false: the cosign signature on checksums.txt was not checked, so nothing proves gop's release workflow built this binary"
+  echo "gop action: signature check turned off (verify-signature: false); checksum is still verified"
+elif ! command -v cosign >/dev/null 2>&1; then
+  echo "gop action: cosign not found, cannot verify the release signature; install cosign or set verify-signature: \"false\""
+  exit 1
+else
+  # Only a certificate from gop's release workflow, run by the tag push for
+  # this exact tag, is accepted.
+  if ! cosign verify-blob checksums.txt \
     --bundle checksums.txt.sigstore.json \
     --certificate-identity "https://github.com/peleduri/gop/.github/workflows/release.yml@refs/tags/${tag}" \
-    --certificate-oidc-issuer https://token.actions.githubusercontent.com
+    --certificate-oidc-issuer https://token.actions.githubusercontent.com \
+    --certificate-github-workflow-repository peleduri/gop \
+    --certificate-github-workflow-ref "refs/tags/${tag}" \
+    --certificate-github-workflow-trigger push; then
+    echo "gop action: the cosign signature on checksums.txt did not verify; not installing ${tag}"
+    exit 1
+  fi
   echo "gop action: cosign signature on checksums.txt verified"
-else
-  echo "gop action: cosign not installed, skipping signature check (checksum is still verified)"
 fi
 
 # Exactly one line for this archive, or the check fails closed.

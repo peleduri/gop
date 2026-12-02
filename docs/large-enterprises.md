@@ -39,6 +39,7 @@ jobs:
     steps:
       - uses: peleduri/gop/action@<full-commit-sha> # vX.Y.Z
         with:
+          version: vX.Y.Z # the gop release the pinned SHA belongs to
           enterprise: acme
           app-id: ${{ vars.GOP_APP_ID }}
           app-private-key: ${{ secrets.GOP_APP_PRIVATE_KEY }}

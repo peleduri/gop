@@ -417,6 +417,16 @@ flags may change in minor releases.
   with its hashes; the top-level pins moved to `requirements.in` and
   `requirements-dry.in`. `evals.yml` and the `evals-dry` CI job install with
   `--require-hashes`, and the install step in `evals.yml` carries no secret.
+- The Action now verifies the cosign signature on the release's
+  `checksums.txt` on every runner, and fails when it cannot. Before, the
+  check ran only when cosign was already on `PATH`, so GitHub-hosted runners
+  (which have none) skipped it and checked the archive only against
+  `checksums.txt` from the same release. The Action installs a pinned cosign
+  (`sigstore/cosign-installer`, cosign v3.1.4) when the runner has none, and
+  the certificate must also come from a tag push of `peleduri/gop` for that
+  tag. New input `verify-signature` (default `"true"`); `"false"` keeps only
+  the checksum check, for runners that cannot reach Sigstore. The README and
+  docs examples now set `version` next to the pinned Action SHA (#270).
 - `gop serve` now answers requests that arrive just before its input closes.
   A client that wrote its requests and closed stdin at once
   (`echo '...' | gop serve`, scripts, CI) got no replies and exit 0, because
