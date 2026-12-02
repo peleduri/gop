@@ -403,6 +403,10 @@ Read this before you set it up:
 - **Artifacts are readable by anyone with read access to the repository.** graph.json and report.html are an attack map. Run the Action only in a **private** repository, and keep `retention-days` at 1 (the default).
 - For full coverage, run gop locally with an enterprise-owner token (mode a) instead.
 
+### Large enterprises: a weekly full run, daily incremental runs and a cache
+
+Tens of orgs and thousands of repositories do not fit one plain run. The Action's `cache-dir`, `incremental`, `full-every`, `parallel`, `max-requests`, `reserve` and `report-format` inputs give a scheduled recipe: a weekly full collection, daily incremental runs from a cache restored with `actions/cache`, a collection that stops before the job timeout and resumes on the next run, and runner sizes for each enterprise size. [docs/large-enterprises.md](docs/large-enterprises.md) has the copy-paste workflow and the measured runtime and cost table.
+
 ### Fail the job when confirmed reach grows
 
 A scheduled run nobody reads catches nothing. With `fail-on-reach-increase: "true"`, the Action compares this run's graph with the `gop-posture` artifact (or the name in `baseline-artifact`) of the newest previous successful run of the same workflow on the default branch, using `gop diff --fail-on confirmed-increase`. When confirmed (principal, repo) pairs grew, for example a new unpinned ref or a raised default permission, the job fails after the artifact upload, so the normal Actions failure notification reaches you and the artifact is kept. The run's `report.html` then opens with what changed since the baseline.

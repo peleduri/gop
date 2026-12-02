@@ -1,0 +1,41 @@
+# The large-enterprise recipe of docs/large-enterprises.md, with uses: ./action
+# (docs/docs_test.go keeps the two equal). Not a workflow GitHub runs: it
+# lives outside .github/workflows. CI runs actionlint on it, which loads
+# ../action.yml and checks every input the recipe passes.
+name: gop posture
+on:
+  schedule:
+    - cron: "17 2 * * 1" # weekly full run, Monday
+    - cron: "17 2 * * 0,2-6" # daily incremental runs
+  workflow_dispatch:
+    inputs:
+      full:
+        description: Run a full collection
+        type: boolean
+        default: false
+permissions:
+  contents: read
+  actions: read # the reach gate lists previous runs and downloads their artifact
+concurrency:
+  group: gop-posture-acme # two runs never share the cache
+  cancel-in-progress: false
+jobs:
+  posture:
+    runs-on: ubuntu-latest # xl with report-format html: a 16 GB larger or self-hosted runner
+    timeout-minutes: 360
+    environment: gop-posture
+    steps:
+      - uses: ./action
+        with:
+          enterprise: acme
+          app-id: ${{ vars.GOP_APP_ID }}
+          app-private-key: ${{ secrets.GOP_APP_PRIVATE_KEY }}
+          parallel: 8
+          cache-dir: ${{ runner.temp }}/gop-cache
+          incremental: ${{ github.event.schedule != '17 2 * * 1' && !inputs.full }}
+          full-every: 7
+          max-requests: 200000 # stop partial before the job timeout; the next run resumes
+          reserve: 500
+          report-format: md
+          fail-on-reach-increase: "true"
+          retention-days: 2

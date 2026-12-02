@@ -122,7 +122,7 @@ jobs:
         # Pinned to a released version so the check is reproducible.
         run: |
           go run github.com/rhysd/actionlint/cmd/actionlint@v1.7.12
-          go run github.com/rhysd/actionlint/cmd/actionlint@v1.7.12 action/testdata/uses-action.yml
+          go run github.com/rhysd/actionlint/cmd/actionlint@v1.7.12 action/testdata/uses-action.yml action/testdata/large-enterprise.yml
 
   links:
     # Checks every repo-relative link and Markdown heading anchor in the *.md
