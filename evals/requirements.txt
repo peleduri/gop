@@ -561,9 +561,9 @@ cryptography==51.0.0 \
     --hash=sha256:fd40a5dd73f51d1e9ffb9dde628ea03390b184ab13189cd48f1c97299ae9f9be \
     --hash=sha256:febadd893784b9d2039eeda1454424775927a5b0b0615f9230c0b0fda08405ca
     # via pyjwt
-deepeval==4.3.4 \
-    --hash=sha256:4699ff32626ae725c101a8a419425728585b767a0f6022c4d048e7db8dbc5ec4 \
-    --hash=sha256:b3d15701c758134ad16d2e076fefe721f1574ebdefcce80bb10cbb04772569e3
+deepeval==4.3.7 \
+    --hash=sha256:7d06af2c3ca832ed81409c95c5276c14f8b0d98781662863479cc655684152fa \
+    --hash=sha256:827fb0a3b8030f3c000ca65c2a3a770aa3a0d9397d534a937589d09db33cf398
     # via -r requirements.in
 distro==1.9.0 \
     --hash=sha256:2fa77c6fd8940f116ee1d6b94a2f90b13b5ea8d019b98bc8bafdcabcdd9bdbed \
@@ -1253,9 +1253,9 @@ nest-asyncio==1.6.0 \
     --hash=sha256:6f172d5449aca15afd6c646851f4e31e02c598d553a667e38cafa997cfec55fe \
     --hash=sha256:87af6efd6b5e897c81050477ef65c62e2b2f35d51703cae01aff2905b1852e1c
     # via deepeval
-openai==3.57.0 \
-    --hash=sha256:5a0a89d6a542efc85e2a8cec701ca9265b795d578c777828e10fafdf80e333b6 \
-    --hash=sha256:f97bc74024c06ced8428b56c4a3594066709d3082779bf9d0b4b6092fbf587a8
+openai==3.63.0 \
+    --hash=sha256:51dbe5be02a11eb18b8ac35f2e89bdfbed42b40516f371648197bf7c4e721625 \
+    --hash=sha256:d97e2cc745641c855140205671aea7b5d262219764340916ee4d96b94c806ce4
     # via
     #   -r requirements.in
     #   deepeval
@@ -1796,7 +1796,9 @@ pyyaml==6.0.4 \
     --hash=sha256:f1a4a85b419f5cb6470dd4be5f766bc59532f11b9c22c076b58a0348f05dca5f \
     --hash=sha256:f5c410f9e2ffc9286279a46f2e8c107edaf3b1123510af59c828a9c15b23c9db \
     --hash=sha256:f617e4e5c619fef5284335b24e3af3a77ce08dc5c389ff4b25033bb2749032b7
-    # via -r requirements-dry.in
+    # via
+    #   -r requirements-dry.in
+    #   deepeval
 questionary==2.1.1 \
     --hash=sha256:3d7e980292bb0107abaa79c68dd3eee3c561b83a0f89ae482860b181c8bd412d \
     --hash=sha256:a51af13f345f1cdea62347589fbb6df3b290306ab8930713bfae4d475a7d4a59
