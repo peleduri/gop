@@ -2,5 +2,5 @@
 # Top-level pins only. requirements-dry.txt is the hash-locked file compiled
 # from this one; regenerate it with the command in its header.
 mcp==2.3.0
-PyYAML==6.0.4
+PyYAML==6.0.5
 pytest==9.2.0
